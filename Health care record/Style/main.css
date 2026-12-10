@@ -648,3 +648,6 @@ a{ color:inherit; }
   50%{ transform: scale(1.05); opacity: 0.85; }
   100%{ transform: scale(0.92); opacity: 0.55; }
 }
+
+/* Elements hidden by JS (e.g. sign-up-only fields on the login form) */
+[hidden]{ display: none !important; }

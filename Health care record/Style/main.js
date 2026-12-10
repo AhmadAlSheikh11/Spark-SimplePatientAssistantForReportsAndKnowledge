@@ -37,8 +37,27 @@
   });
 
   // ---------------- Helpers ----------------
-  const onlyDigits = (s) => (s || "").replace(/\D/g, "");
-  const validId = (s) => /^\d{8}$/.test(s);
+  // Calls the API. body: undefined = GET, FormData = upload, object = JSON POST.
+  // A 401 means the session ended, so go to the login page.
+  async function api(url, body) {
+    const opts = {};
+    if (body instanceof FormData) {
+      opts.method = "POST";
+      opts.body = body;
+    } else if (body !== undefined) {
+      opts.method = "POST";
+      opts.headers = { "Content-Type": "application/json" };
+      opts.body = JSON.stringify(body);
+    }
+    const r = await fetch(url, opts);
+    if (r.status === 401 && !url.startsWith("/api/auth/")) {
+      window.location.href = `/auth_patient?mode=login&next=${encodeURIComponent(location.pathname)}`;
+      throw new Error(isAR ? "يرجى تسجيل الدخول." : "Please sign in.");
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!data.ok) throw new Error(data.error || t.failed);
+    return data;
+  }
 
   function qs(name) {
     return new URLSearchParams(window.location.search).get(name);
@@ -112,13 +131,9 @@
 
     if (!patientIdEl) return;
 
-    const idFromUrl = onlyDigits(qs("id") || "");
-    const patientId = validId(idFromUrl) ? idFromUrl : "00000000";
-    patientIdEl.textContent = patientId;
-
-    if (goAI) goAI.href = isAR ? `/med_search_ar?id=${patientId}` : `/med_search?id=${patientId}`;
-    if (goAI2) goAI2.href = isAR ? `/med_search_ar?id=${patientId}` : `/med_search?id=${patientId}`;
-    if (goCloud) goCloud.href = isAR ? `/record_ar?id=${patientId}` : `/record?id=${patientId}`;
+    if (goAI) goAI.href = isAR ? "/med_search_ar" : "/med_search";
+    if (goAI2) goAI2.href = isAR ? "/med_search_ar" : "/med_search";
+    if (goCloud) goCloud.href = isAR ? "/record_ar" : "/record";
 
     function setStatus(text) {
       if (!statusEl) return;
@@ -161,10 +176,9 @@
     async function loadRecord() {
       try {
         setStatus(t.loading);
-        const r = await fetch(`/api/record/${patientId}`);
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
+        const data = await api("/api/record");
         const rec = data.record || {};
+        patientIdEl.textContent = rec.patient_id || "—";
         if (symptomsEl) symptomsEl.value = rec.symptoms || "";
         renderFiles(rec.files || []);
         setStatus("");
@@ -176,13 +190,7 @@
     async function saveSymptoms() {
       try {
         setStatus(t.saving);
-        const r = await fetch(`/api/record/${patientId}/symptoms`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ symptoms: (symptomsEl ? symptomsEl.value : "") }),
-        });
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
+        await api("/api/record/symptoms", { symptoms: (symptomsEl ? symptomsEl.value : "") });
         setStatus(t.saved);
       } catch (e) {
         setStatus(String(e.message || e));
@@ -197,12 +205,7 @@
         Array.from(files).forEach((f) => fd.append("files", f));
         fd.append("symptoms", (symptomsEl ? symptomsEl.value : ""));
 
-        const r = await fetch(`/api/record/${patientId}/upload`, {
-          method: "POST",
-          body: fd,
-        });
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
+        const data = await api("/api/record/upload", fd);
 
         const rec = data.record || {};
         renderFiles(rec.files || []);
@@ -241,12 +244,8 @@
 
     if (!chatLog || !chatForm || !chatInput || !patientIdEl) return;
 
-    const idFromUrl = onlyDigits(qs("id") || "");
-    const patientId = validId(idFromUrl) ? idFromUrl : "00000000";
-    patientIdEl.textContent = patientId;
-
     const goCloud = document.getElementById("goCloud");
-    if (goCloud) goCloud.href = isAR ? `/record_ar?id=${patientId}` : `/record?id=${patientId}`;
+    if (goCloud) goCloud.href = isAR ? "/record_ar" : "/record";
 
     function setStatus(text) { if (statusEl) statusEl.textContent = text || ""; }
 
@@ -262,9 +261,8 @@
     async function loadSymptoms() {
       try {
         setStatus(t.loading);
-        const r = await fetch(`/api/record/${patientId}`);
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
+        const data = await api("/api/record");
+        patientIdEl.textContent = data.record?.patient_id || "—";
         if (symptomsEl) symptomsEl.value = (data.record?.symptoms || "");
         setStatus("");
       } catch (e) {
@@ -275,13 +273,7 @@
     async function saveSymptoms() {
       try {
         setStatus(t.saving);
-        const r = await fetch(`/api/record/${patientId}/symptoms`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ symptoms: (symptomsEl ? symptomsEl.value : "") }),
-        });
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
+        await api("/api/record/symptoms", { symptoms: (symptomsEl ? symptomsEl.value : "") });
         setStatus(t.saved);
       } catch (e) {
         setStatus(String(e.message || e));
@@ -293,16 +285,10 @@
       const typing = addBubble(t.thinking, "bot");
 
       try {
-        const r = await fetch(`/api/ask/${patientId}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message,
-            symptoms: (symptomsEl ? symptomsEl.value : "")
-          }),
+        const data = await api("/api/ask", {
+          message,
+          symptoms: (symptomsEl ? symptomsEl.value : "")
         });
-        const data = await r.json();
-        if (!data.ok) throw new Error(data.error || t.failed);
         typing.textContent = data.answer || t.failed;
       } catch (e) {
         typing.textContent = String(e.message || e);
@@ -322,6 +308,75 @@
 
     loadSymptoms();
     addBubble(isAR ? "مرحباً! اكتب سؤالك عن الأعراض." : "Hi! Ask about symptoms or reports.", "bot");
+  })();
+
+  // ---------------- Account: nav chip + logout ----------------
+  (function account() {
+    const chip = document.getElementById("accountChip");
+    document.querySelectorAll("[data-action='logout']").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        await fetch("/api/auth/logout", { method: "POST" });
+        window.location.href = isAR ? "/ar" : "/";
+      });
+    });
+    if (!chip) return;
+    api("/api/auth/me").then((data) => {
+      if (data.user) {
+        chip.textContent = isAR ? "سجلي" : "My record";
+        chip.href = isAR ? "/record_ar" : "/record";
+      }
+    }).catch(() => {});
+  })();
+
+  // ---------------- Patient sign up / sign in ----------------
+  (function patientAuth() {
+    const form = document.getElementById("patientForm");
+    if (!form) return;
+
+    const isLogin = qs("mode") === "login";
+    const next = qs("next") || "";
+    const safeNext = /^\/[A-Za-z0-9_\-\/]*$/.test(next) && !next.startsWith("//") ? next : "/record";
+
+    const statusEl = document.getElementById("status");
+    const setStatus = (text) => { if (statusEl) statusEl.textContent = text || ""; };
+
+    if (isLogin) {
+      document.title = "SPARK • Patient Sign In";
+      const title = document.getElementById("title");
+      const subtitle = document.getElementById("subtitle");
+      if (title) title.textContent = "Patient • Sign In";
+      if (subtitle) subtitle.textContent = "Sign in to open your medical record.";
+      form.querySelectorAll("[data-signup-only]").forEach((el) => { el.hidden = true; });
+      const pass = document.getElementById("pPass");
+      if (pass) { pass.autocomplete = "current-password"; pass.placeholder = "Your password"; }
+      const submit = document.getElementById("submitBtn");
+      if (submit) submit.textContent = "Sign In";
+      const swap = document.getElementById("swapMode");
+      if (swap) { swap.textContent = "Create a new account"; swap.href = `/auth_patient${next ? `?next=${encodeURIComponent(safeNext)}` : ""}`; }
+    } else {
+      const swap = document.getElementById("swapMode");
+      if (swap && next) swap.href = `/auth_patient?mode=login&next=${encodeURIComponent(safeNext)}`;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = (document.getElementById("pEmail")?.value || "").trim();
+      const password = document.getElementById("pPass")?.value || "";
+      try {
+        setStatus(isLogin ? "Signing in..." : "Creating account...");
+        if (isLogin) {
+          await api("/api/auth/login", { email, password });
+        } else {
+          const name = (document.getElementById("pName")?.value || "").trim();
+          const plan = form.querySelector("input[name='plan']:checked")?.value || "free";
+          await api("/api/auth/signup", { name, email, password, plan });
+        }
+        window.location.href = safeNext;
+      } catch (err) {
+        setStatus(String(err.message || err));
+      }
+    });
   })();
 
 })();

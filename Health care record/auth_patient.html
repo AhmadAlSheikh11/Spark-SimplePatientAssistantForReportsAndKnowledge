@@ -28,7 +28,7 @@
     <div class="container">
       <div class="section__head">
         <h2 class="h2" id="title">Patient • Sign Up</h2>
-        <p class="muted" id="subtitle">Create your account (demo).</p>
+        <p class="muted" id="subtitle">Create your account to keep your medical record.</p>
       </div>
 
       <div class="grid2">
@@ -46,20 +46,20 @@
           <div class="divider"></div>
 
           <form id="patientForm" class="stack">
-            <label class="tiny muted">Full Name</label>
-            <input class="input" id="pName" placeholder="Your name" autocomplete="name">
+            <label class="tiny muted" data-signup-only>Full Name</label>
+            <input class="input" id="pName" data-signup-only placeholder="Your name" autocomplete="name">
 
             <label class="tiny muted">Email</label>
-            <input class="input" id="pEmail" placeholder="name@email.com" autocomplete="email">
+            <input class="input" id="pEmail" type="email" placeholder="name@email.com" autocomplete="email" required>
 
             <label class="tiny muted">Password</label>
-            <input class="input" id="pPass" type="password" placeholder="••••••••" autocomplete="new-password">
+            <input class="input" id="pPass" type="password" placeholder="At least 8 characters" autocomplete="new-password" required>
 
-            <div class="divider"></div>
+            <div class="divider" data-signup-only></div>
 
-            <div class="tiny muted" style="font-weight:800;">Choose Plan</div>
+            <div class="tiny muted" style="font-weight:800;" data-signup-only>Choose Plan</div>
 
-            <div class="plan-grid" role="radiogroup" aria-label="Plans">
+            <div class="plan-grid" data-signup-only role="radiogroup" aria-label="Plans">
               <label class="plan">
                 <input type="radio" name="plan" value="free" checked>
                 <div class="plan__name">Free</div>
@@ -80,14 +80,14 @@
               </label>
             </div>
 
-            <div class="note">
+            <div class="note" data-signup-only>
               <span class="note__spark"></span>
               Plus features: doctor communication, appointment booking, more accurate analysis, and expanded 3D pain details.
             </div>
 
             <div class="row">
               <button class="btn btn--primary" type="submit" id="submitBtn">Create Account</button>
-              <a class="btn btn--outline" href="/auth_patient?mode=login">I already have an account</a>
+              <a class="btn btn--outline" id="swapMode" href="/auth_patient?mode=login">I already have an account</a>
             </div>
 
             <div class="status" id="status"></div>
@@ -97,7 +97,7 @@
         <aside class="card sub">
           <h3 class="h3">What you get</h3>
           <p class="muted">
-            This is a demo signup UI. After creating an account, you can open MED CLOUD and MED SEARCH AI.
+            Your account keeps your medical record private. After signing in you can use MED CLOUD and MED SEARCH AI.
           </p>
 
           <div class="divider"></div>

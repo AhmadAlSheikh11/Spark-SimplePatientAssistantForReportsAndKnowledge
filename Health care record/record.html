@@ -24,8 +24,9 @@
 
     <div class="nav__actions">
       <a class="chip" href="/">Home</a>
-      <a class="chip" id="goAI" href="/med_search?id=00000000">MED SEARCH AI</a>
+      <a class="chip" id="goAI" href="/med_search">MED SEARCH AI</a>
       <a class="chip" href="/ar">AR</a>
+      <a class="chip" href="#" data-action="logout">Log out</a>
     </div>
   </nav>
 
@@ -35,7 +36,7 @@
         <div class="page__head">
           <div>
             <h2 class="h2">Medical Record</h2>
-            <p class="muted">National ID: <span class="id" id="patientId">—</span></p>
+            <p class="muted">Patient ID: <span class="id" id="patientId">—</span></p>
           </div>
           <button class="btn btn--soft" data-action="clear-ui">Clear UI</button>
         </div>
@@ -87,11 +88,11 @@
 
             <div class="note">
               <span class="note__spark" aria-hidden="true"></span>
-              After saving, open <b>MED SEARCH AI</b> using the same ID.
+              Your record is private: only you can see it after signing in.
             </div>
 
             <div class="row">
-              <a class="btn btn--primary" id="goAI2" href="/med_search?id=00000000">Open MED SEARCH AI</a>
+              <a class="btn btn--primary" id="goAI2" href="/med_search">Open MED SEARCH AI</a>
               <a class="btn btn--soft" href="/">Back to SPARK</a>
             </div>
           </section>
