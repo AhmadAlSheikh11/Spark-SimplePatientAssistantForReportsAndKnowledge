@@ -20,6 +20,7 @@
       </div>
     </div>
     <div class="nav__actions">
+      <a class="chip" href="/auth_doctor_ar">للأطباء</a>
       <a class="chip" id="accountChip" href="/auth_patient_ar?mode=login">تسجيل الدخول</a>
       <a class="chip" data-lang-switch href="/">EN</a>
     </div>
@@ -103,6 +104,38 @@
       </div>
     </div>
   </main>
+
+  <section class="section section--join" id="join">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">انضم إلى SPARK</h2>
+        <p class="muted">اختر طريقة استخدامك لـ SPARK. لكل دور حساب آمن خاص به.</p>
+      </div>
+      <div class="roles">
+          <div class="card role reveal" style="--d:0ms">
+            <div class="icon icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-11a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 6.6-7 11-7 11Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">مريض</h3>
+            <p class="muted">احتفظ بسجلك الطبي، اسأل المساعد الذكي، وشارك سجلك مع الأطباء الذين تختارهم.</p>
+            <a class="btn btn--primary" href="/auth_patient_ar">إنشاء حساب ←</a>
+            <a class="role__alt" href="/auth_patient_ar?mode=login">تسجيل الدخول</a>
+          </div>
+          <div class="card role reveal" style="--d:90ms">
+            <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 7h4M12 5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7 21h10a2 2 0 0 0 2-2v-5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">طبيب</h3>
+            <p class="muted">قدّم طلبك برقم الترخيص. بعد التوثيق تقرأ السجلات التي يشاركها المرضى معك.</p>
+            <a class="btn btn--primary" href="/auth_doctor_ar">التسجيل كطبيب ←</a>
+            <a class="role__alt" href="/auth_doctor_ar?mode=login">دخول الأطباء</a>
+          </div>
+          <div class="card role reveal" style="--d:180ms">
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">مؤسسة</h3>
+            <p class="muted">للمستشفيات والعيادات: أدر أطباءك الموثّقين من مكان واحد.</p>
+            <a class="btn btn--primary" href="/auth_institution_ar">اعرف المزيد ←</a>
+            <span class="pill role__soon">قريباً</span>
+          </div>
+      </div>
+    </div>
+  </section>
 
   <footer class="footer">
     <div class="container footer__inner">

@@ -1006,6 +1006,34 @@
     loadLog().catch(() => {});
   })();
 
+  // ---------------- Mobile menu: the nav links fold into a ☰ button on small screens ----------------
+  (function navMenu() {
+    document.querySelectorAll(".nav").forEach((nav) => {
+      const actions = nav.querySelector(".nav__actions");
+      if (!actions) return;
+      if (!actions.id) actions.id = "navMenu";
+      const btn = document.createElement("button");
+      btn.className = "nav__toggle";
+      btn.type = "button";
+      btn.setAttribute("aria-controls", actions.id);
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", isAR ? "القائمة" : "Menu");
+      btn.innerHTML = "<span></span><span></span><span></span>";
+      nav.append(btn);
+      const set = (open) => { nav.classList.toggle("is-open", open); btn.setAttribute("aria-expanded", String(open)); };
+      btn.addEventListener("click", (e) => { e.stopPropagation(); set(!nav.classList.contains("is-open")); });
+      actions.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+      document.addEventListener("click", (e) => { if (!nav.contains(e.target)) set(false); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") { set(false); btn.focus(); } });
+      let y0 = 0;
+      window.addEventListener("scroll", () => {
+        if (!nav.classList.contains("is-open")) { y0 = scrollY; return; }
+        if (Math.abs(scrollY - y0) > 60) set(false);
+      }, { passive: true });
+      window.matchMedia("(min-width: 821px)").addEventListener("change", (m) => { if (m.matches) set(false); });
+    });
+  })();
+
   // ---------------- MED PAIN VISUALS: body map + details ----------------
   (function painPage() {
     const area = document.getElementById("area");

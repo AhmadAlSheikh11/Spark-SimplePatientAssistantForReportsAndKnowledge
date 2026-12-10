@@ -1080,3 +1080,106 @@ body.ar .ring__txt small{ font-family:var(--font-ar); }
 .tl__text{ white-space:pre-wrap; overflow-wrap:anywhere; }
 .timeline:empty::after{ content:attr(data-empty); color:var(--muted); font-weight:600; }
 @media (prefers-reduced-motion: reduce){ .tl, .chart, .tl.is-new::before{ animation:none !important; } }
+
+/* =====================================================================
+   HOME: "Join SPARK" role cards
+   ===================================================================== */
+.section--join{ padding-top:0; }
+.roles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap:14px; }
+.role{ padding:18px; display:flex; flex-direction:column; align-items:flex-start; gap:10px;
+  transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, border-color .25s ease; }
+.role:hover{ transform:translateY(-4px); box-shadow:0 16px 34px rgba(11,18,32,.10); border-color:rgba(46,107,255,.3); }
+.role p{ margin:0; flex:1; }
+.role .btn{ align-self:stretch; text-align:center; }
+.role__alt{ align-self:center; font-size:13px; font-weight:700; color:var(--blue); text-decoration:none; }
+.role__alt:hover{ text-decoration:underline; }
+.role__soon{ align-self:center; }
+
+/* =====================================================================
+   RESPONSIVE: phones, tablets, laptops, and browser zoom (zooming in
+   makes the page narrower in CSS pixels, so the same rules apply)
+   ===================================================================== */
+img, svg, video, canvas{ max-width:100%; }
+.h2{ font-size:clamp(22px, 1.2rem + 1.4vw, 30px); }
+.h2, .h3, .muted, .note, .tool__desc, .doc__name, .grant__name{ overflow-wrap:anywhere; }
+.page__head, .sub__head, .tool__top{ flex-wrap:wrap; gap:10px; }
+.doc-grid{ grid-template-columns:repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
+.input, .textarea, select.input{ max-width:100%; min-width:0; }
+.finder .input{ min-width:min(220px, 100%); }
+.doc__actions .input{ min-width:min(180px, 100%); }
+.hero__features{ flex-wrap:wrap; justify-content:center; }
+
+/* Menu button: only on small screens */
+.nav{ position:sticky; }
+.nav__toggle{ display:none; width:42px; height:42px; flex:none; border-radius:14px; border:1px solid var(--border);
+  background:#fff; cursor:pointer; place-items:center; padding:0; }
+.nav__toggle:focus-visible{ outline:none; box-shadow:var(--focus); }
+.nav__toggle span{ display:block; width:18px; height:2px; border-radius:2px; background:var(--ink);
+  transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+.nav__toggle span + span{ margin-top:4px; }
+.nav.is-open .nav__toggle span:nth-child(1){ transform:translateY(6px) rotate(45deg); }
+.nav.is-open .nav__toggle span:nth-child(2){ opacity:0; }
+.nav.is-open .nav__toggle span:nth-child(3){ transform:translateY(-6px) rotate(-45deg); }
+
+@media (max-width: 820px){
+  .nav__toggle{ display:grid; }
+  .nav__toggle span + span{ margin-top:0; }
+  .nav__toggle{ align-content:center; gap:4px; }
+  .nav__actions{
+    position:absolute; top:calc(100% + 8px); inset-inline:0; z-index:60;
+    display:flex; flex-direction:column; align-items:stretch; gap:6px;
+    max-width:none; overflow:visible; padding:10px;
+    background:rgba(255,255,255,0.97); border:1px solid var(--border); border-radius:20px;
+    box-shadow:0 18px 40px rgba(11,18,32,.14);
+    opacity:0; visibility:hidden; transform:translateY(-8px) scale(.98); transform-origin:top center;
+    transition: opacity .22s ease, transform .25s cubic-bezier(.2,.8,.2,1), visibility 0s linear .25s;
+  }
+  .nav.is-open .nav__actions{ opacity:1; visibility:visible; transform:none; transition-delay:0s; }
+  .nav__actions .chip{ text-align:center; padding:11px 12px; font-size:14px; white-space:normal; }
+  .nav.is-open .nav__actions .chip{ animation: popIn .3s cubic-bezier(.2,.8,.2,1) both; }
+  .nav.is-open .nav__actions .chip:nth-child(2){ animation-delay:.03s; }
+  .nav.is-open .nav__actions .chip:nth-child(3){ animation-delay:.06s; }
+  .nav.is-open .nav__actions .chip:nth-child(4){ animation-delay:.09s; }
+  .nav.is-open .nav__actions .chip:nth-child(5){ animation-delay:.12s; }
+  .nav.is-open .nav__actions .chip:nth-child(6){ animation-delay:.15s; }
+  .brand__tag{ max-width:46vw; }
+}
+
+@media (max-width: 560px){
+  .container, .nav{ width:calc(100% - 20px); }
+  .nav{ top:8px; margin-top:8px; }
+  .section{ padding:22px 0 48px; }
+  .page{ padding:14px; }
+  .sub{ padding:13px; }
+  .row .btn{ flex:1 1 auto; text-align:center; }
+  .hero__cta .btn{ flex:1 1 auto; }
+  .kv{ grid-template-columns:1fr; gap:2px; }
+  .kv dd{ margin-bottom:8px; }
+  .tabs{ width:100%; }
+  .tabs .tab{ flex:1; }
+  .verify{ flex-direction:column; text-align:center; }
+  .grant .btn{ width:100%; }
+  .stats{ gap:10px; }
+  .stat__num{ font-size:28px; }
+}
+
+@media (max-width: 360px){
+  .hero__title{ font-size:50px; }
+  .chip{ font-size:13px; }
+}
+
+/* Large screens: use the space, keep text readable */
+@media (min-width: 1600px){
+  .container, .nav{ width:min(1280px, calc(100% - 64px)); }
+}
+
+/* Text boxes use the page font (browsers default textareas to monospace) */
+.input, .textarea, select, button{ font-family:inherit; }
+@media (max-width: 560px){
+  .stats{ grid-template-columns:repeat(3, 1fr); }
+  .stat{ padding:12px 6px; }
+  .stat__num{ font-size:24px; }
+}
+/* Tablets: three cards per row instead of 2 + 1 */
+.roles{ grid-template-columns:repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+@media (min-width: 700px){ .tools{ grid-template-columns:repeat(3, 1fr); } }

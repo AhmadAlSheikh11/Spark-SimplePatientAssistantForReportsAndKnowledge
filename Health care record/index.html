@@ -20,6 +20,7 @@
       </div>
     </div>
     <div class="nav__actions">
+      <a class="chip" href="/auth_doctor">For doctors</a>
       <a class="chip" id="accountChip" href="/auth_patient?mode=login">Sign in</a>
       <a class="chip" data-lang-switch href="/ar">AR</a>
     </div>
@@ -103,6 +104,38 @@
       </div>
     </div>
   </main>
+
+  <section class="section section--join" id="join">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">Join SPARK</h2>
+        <p class="muted">Choose how you use SPARK. Each role has its own secure account.</p>
+      </div>
+      <div class="roles">
+          <div class="card role reveal" style="--d:0ms">
+            <div class="icon icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-11a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 6.6-7 11-7 11Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">Patient</h3>
+            <p class="muted">Keep your medical record, ask the AI, and share with doctors you choose.</p>
+            <a class="btn btn--primary" href="/auth_patient">Create account →</a>
+            <a class="role__alt" href="/auth_patient?mode=login">Sign in</a>
+          </div>
+          <div class="card role reveal" style="--d:90ms">
+            <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 7h4M12 5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7 21h10a2 2 0 0 0 2-2v-5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">Doctor</h3>
+            <p class="muted">Apply with your license. After verification, read records patients share with you.</p>
+            <a class="btn btn--primary" href="/auth_doctor">Apply as a doctor →</a>
+            <a class="role__alt" href="/auth_doctor?mode=login">Doctor sign in</a>
+          </div>
+          <div class="card role reveal" style="--d:180ms">
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3 class="h3">Institution</h3>
+            <p class="muted">Hospitals and clinics: manage your verified doctors in one place.</p>
+            <a class="btn btn--primary" href="/auth_institution">Learn more →</a>
+            <span class="pill role__soon">Coming soon</span>
+          </div>
+      </div>
+    </div>
+  </section>
 
   <footer class="footer">
     <div class="container footer__inner">
