@@ -4,11 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>SPARK • Doctor</title>
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-
   <link rel="stylesheet" href="Style/main.css">
 </head>
 <body>
@@ -18,7 +16,7 @@
       <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
       <div class="brand">
         <div class="brand__name">SPARK</div>
-        <div class="brand__tag">Doctor Verification</div>
+        <div class="brand__tag">Doctor Portal</div>
       </div>
     </div>
     <div class="nav__actions">
@@ -37,69 +35,61 @@
       <div class="grid2">
         <section class="card page">
           <div class="tool__top">
-            <div class="icon icon--teal" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M10 7h4M12 5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-                <path d="M7 21h10a2 2 0 0 0 2-2v-5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2Z"
-                      fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
+            <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 7h4M12 5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7 21h10a2 2 0 0 0 2-2v-5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <span class="pill">Doctor</span>
           </div>
 
           <div class="divider"></div>
 
-          <form id="doctorForm" class="stack">
-            <label class="tiny muted">Full Name (as in license)</label>
-            <input class="input" id="dName" placeholder="Dr. Full Name" autocomplete="name" required>
+          <form id="doctorForm" class="stack" novalidate>
+            <label class="tiny muted" for="dName" data-signup-only>Full name (as on license)</label>
+            <input class="input" id="dName" placeholder="Dr. Full Name" autocomplete="name" required data-signup-only>
 
-            <label class="tiny muted">Email</label>
-            <input class="input" id="dEmail" placeholder="doctor@email.com" autocomplete="email" required>
+            <label class="tiny muted" for="dEmail">Email</label>
+            <input class="input" id="dEmail" placeholder="doctor@email.com" type="email" autocomplete="email" required>
 
-            <label class="tiny muted">Phone Number</label>
-            <input class="input" id="dPhone" placeholder="+970 5x xxx xxxx" inputmode="tel" required>
+            <label class="tiny muted" for="dPhone" data-signup-only>Phone number</label>
+            <input class="input" id="dPhone" placeholder="+970 5x xxx xxxx" inputmode="tel" autocomplete="tel" required data-signup-only>
 
-            <div class="divider"></div>
+            <div class="divider" data-signup-only></div>
 
-            <label class="tiny muted">Medical License Number</label>
-            <input class="input" id="dLicense" placeholder="License ID / Registration No." required>
+            <label class="tiny muted" for="dLicense" data-signup-only>Medical license number</label>
+            <input class="input" id="dLicense" placeholder="License / registration number" required data-signup-only>
 
-            <label class="tiny muted">Issuing Authority</label>
-            <input class="input" id="dAuthority" placeholder="Ministry / Medical Council" required>
+            <label class="tiny muted" for="dAuthority" data-signup-only>Issuing authority</label>
+            <input class="input" id="dAuthority" placeholder="Ministry of Health / Medical Council" required data-signup-only>
 
-            <label class="tiny muted">Country / City</label>
-            <input class="input" id="dLocation" placeholder="Palestine, Hebron" required>
+            <label class="tiny muted" for="dLocation" data-signup-only>Country / city</label>
+            <input class="input" id="dLocation" placeholder="Palestine, Hebron" required data-signup-only>
 
-            <label class="tiny muted">Specialty</label>
-            <input class="input" id="dSpec" placeholder="Cardiology, ENT, ..." required>
+            <label class="tiny muted" for="dSpec" data-signup-only>Specialty</label>
+            <input class="input" id="dSpec" placeholder="Cardiology, ENT, ..." required data-signup-only>
 
-            <label class="tiny muted">Years of Experience</label>
-            <input class="input" id="dYears" placeholder="e.g., 5" inputmode="numeric" required>
+            <label class="tiny muted" for="dYears" data-signup-only>Years of experience</label>
+            <input class="input" id="dYears" placeholder="e.g. 5" type="number" min="0" max="70" inputmode="numeric" required data-signup-only>
 
-            <label class="tiny muted">Clinic / Hospital Name (optional)</label>
-            <input class="input" id="dWork" placeholder="Workplace name (optional)">
+            <label class="tiny muted" for="dWork" data-signup-only>Clinic / hospital (optional)</label>
+            <input class="input" id="dWork" placeholder="Workplace (optional)"  data-signup-only>
 
-            <div class="divider"></div>
+            <div class="divider" data-signup-only></div>
 
-            <label class="tiny muted">Password</label>
-            <input class="input" id="dPass" type="password" placeholder="••••••••" autocomplete="new-password" required>
+            <label class="tiny muted" for="dPass">Password</label>
+            <input class="input" id="dPass" placeholder="At least 8 characters" type="password" autocomplete="new-password" required>
 
-            <label class="tiny muted">Confirm Password</label>
-            <input class="input" id="dPass2" type="password" placeholder="••••••••" autocomplete="new-password" required>
+            <label class="tiny muted" for="dPass2" data-signup-only>Confirm password</label>
+            <input class="input" id="dPass2" placeholder="Repeat your password" type="password" autocomplete="new-password" required data-signup-only>
 
-            <label class="tiny muted">Verification Note (optional)</label>
-            <textarea class="textarea" id="dNote" rows="3" placeholder="Any additional info for verification…"></textarea>
+            <label class="tiny muted" for="dNote" data-signup-only>Note for verification (optional)</label>
+            <textarea class="textarea" id="dNote" rows="3" maxlength="1000" placeholder="Anything that helps us verify you…" data-signup-only></textarea>
 
-            <label class="checkline">
-              <input type="checkbox" id="dAgree" required>
-              <span class="muted">
-                I confirm the information is correct and I understand verification is required to activate doctor features.
-              </span>
+            <label class="checkline" data-signup-only>
+              <input type="checkbox" id="dAgree">
+              <span class="muted">I confirm this information is correct and understand verification is required to unlock doctor features.</span>
             </label>
 
             <div class="row">
-              <button class="btn btn--primary" type="submit" id="submitBtn">Submit for Verification</button>
-              <a class="btn btn--outline" href="/auth_doctor?mode=login">Login instead</a>
+              <button class="btn btn--primary" type="submit" id="submitBtn">Submit for verification</button>
+              <a class="btn btn--outline" id="swapMode" href="/auth_doctor?mode=login">I already have an account</a>
             </div>
 
             <div class="status" id="status" aria-live="polite"></div>
@@ -107,26 +97,29 @@
         </section>
 
         <aside class="card sub">
-          <h3 class="h3">Doctor verification</h3>
-          <p class="muted">
-            This form collects more details to ensure the profile looks like a real doctor verification process.
-          </p>
-
+          <h3 class="h3">How verification works</h3>
+          <p class="muted">After you apply, the SPARK team reviews your details by hand. Until you are approved, the account cannot see any patient data.</p>
+          <ol class="steps">
+            <li><span class="steps__n">1</span>You send your details and license number</li>
+            <li><span class="steps__n">2</span>We review and check the license</li>
+            <li><span class="steps__n">3</span>Approval shows up in your doctor dashboard</li>
+            <li><span class="steps__n">4</span>Patients choose you and grant access</li>
+          </ol>
           <div class="note">
             <span class="note__spark"></span>
-            Later we can add: ID upload, license document upload, OTP phone/email, and admin approval dashboard.
+            Later: upload a photo of your license and ID.
           </div>
-
-          <div class="divider"></div>
-
-          <div class="pill" style="display:inline-flex;">Why so many fields?</div>
-          <p class="muted" style="margin-top:10px;">
-            To increase trust and reduce fake accounts: license number, authority, location, specialty, and experience.
-          </p>
         </aside>
       </div>
     </div>
   </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>Made with <span class="footer__heart">♥</span> for better care</span>
+    </div>
+  </footer>
 
   <script src="Style/main.js"></script>
 </body>

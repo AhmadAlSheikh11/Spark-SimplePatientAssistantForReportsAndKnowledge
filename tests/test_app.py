@@ -126,7 +126,7 @@ def main():
     sql.execute("UPDATE users SET role = 'doctor' WHERE email = 'c@x.com'"); sql.commit()
     c.post("/api/auth/login", json={"email": "c@x.com", "password": "cpassword12"})
     check("non-patient role denied patient API (403)", c.get("/api/record").status_code == 403)
-    check("non-patient role sent away from patient page", c.get("/record").status_code == 302 and c.get("/record").location == "/")
+    check("non-patient role sent to its own home", c.get("/record").status_code == 302 and c.get("/record").location == "/doctor")
 
     check("migrations are idempotent", dbmod.migrate(dbfile) == len(dbmod.MIGRATIONS))
     old = Path(tempfile.mkdtemp()) / "old.db"
@@ -139,6 +139,68 @@ def main():
     row = o.execute("SELECT name, session_version FROM users").fetchone()
     check("phase-1 database upgrades and keeps its data", row == ("Old", 1) and o.execute("PRAGMA user_version").fetchone()[0] == len(dbmod.MIGRATIONS))
     o.close()
+
+    # ---- Phase 2, step 2: doctors and admin review ----
+    d = app.test_client()
+    good = {"name": "Dr Dana", "email": "dana@x.com", "password": "danapass123", "phone": "+970 599 123 456",
+            "license_no": "PS-12345", "authority": "MoH", "location": "Hebron", "specialty": "Cardiology",
+            "years": "7", "workplace": "", "note": "", "agree": True}
+    bad = lambda **kw: d.post("/api/doctor/signup", json={**good, **kw}).status_code
+    check("doctor signup: license required", bad(license_no="") == 400)
+    check("doctor signup: phone validated", bad(phone="abc") == 400)
+    check("doctor signup: years 0-70", bad(years="99") == 400 and bad(years="x") == 400)
+    check("doctor signup: must confirm info", bad(agree=False) == 400)
+    check("doctor signup: email unique", bad(email="alice@x.com") == 409)
+    r = d.post("/api/doctor/signup", json=good)
+    du = r.get_json()["user"]
+    check("doctor signup works, lands on /doctor", r.status_code == 200 and du["role"] == "doctor" and du["home"] == "/doctor")
+    check("no password hash in responses", "password" not in r.get_data(as_text=True).replace('"password"', ""))
+    check("new doctor is pending", d.get("/api/doctor/me").get_json()["profile"]["status"] == "pending")
+    check("doctor page loads for doctor", d.get("/doctor").status_code == 200 and d.get("/doctor_ar").status_code == 200)
+    check("doctor cannot use patient API", d.get("/api/record").status_code == 403)
+    check("doctor cannot use admin API", d.get("/api/admin/summary").status_code == 403
+          and d.post("/api/admin/doctors/1/decision", json={"decision": "approve"}).status_code == 403)
+    p2 = app.test_client()
+    p2.post("/api/auth/login", json={"email": "ALICE@x.com", "password": "alicepass123"})
+    sql.execute("UPDATE users SET session_version = 1 WHERE email = 'alice@x.com'"); sql.commit()
+    p2 = app.test_client(); p2.post("/api/auth/login", json={"email": "alice@x.com", "password": "alicepass123"})
+    check("patient cannot use doctor/admin API", p2.get("/api/doctor/me").status_code == 403 and p2.get("/api/admin/audit").status_code == 403)
+    check("patient sent away from admin page", p2.get("/admin").status_code == 302 and p2.get("/admin").location == "/record")
+    r = anon.get("/doctor_ar")
+    check("anon doctor page -> Arabic doctor login", r.status_code == 302 and r.location.startswith("/auth_doctor_ar?mode=login"))
+    check("anon admin page -> login", anon.get("/admin").status_code == 302)
+    check("anon cannot use admin API", anon.get("/api/admin/summary").status_code == 401)
+
+    # Admin is created on the server only (manage.py), never through the website
+    import manage
+    answers = iter(["Site Admin", "admin@x.com"])
+    manage.input = lambda _prompt="": next(answers)
+    manage.getpass.getpass = lambda _prompt="": "admin-password-123"
+    manage.create_admin()
+    ad = app.test_client()
+    r = ad.post("/api/auth/login", json={"email": "admin@x.com", "password": "admin-password-123"})
+    check("manage.py admin can sign in, lands on /admin", r.status_code == 200 and r.get_json()["user"]["home"] == "/admin")
+    check("admin pages load", ad.get("/admin").status_code == 200 and ad.get("/admin_ar").status_code == 200)
+    sm = ad.get("/api/admin/summary").get_json()
+    check("admin summary counts", sm["doctors"].get("pending") == 1 and sm["users"].get("patient", 0) >= 2)
+    lst = ad.get("/api/admin/doctors?status=pending").get_json()
+    check("pending list shows the doctor", lst["total"] == 1 and lst["items"][0]["email"] == "dana@x.com" and lst["pages"] == 1)
+    did = lst["items"][0]["id"]
+    check("admin cannot see patient records", ad.get("/api/record").status_code == 403)
+    check("reject needs a reason", ad.post(f"/api/admin/doctors/{did}/decision", json={"decision": "reject"}).status_code == 400)
+    check("unknown doctor -> 404", ad.post("/api/admin/doctors/99999/decision", json={"decision": "approve"}).status_code == 404)
+    check("cross-site admin decision blocked", ad.post(f"/api/admin/doctors/{did}/decision", json={"decision": "approve"},
+                                                      headers={"Origin": "https://evil.example"}).status_code == 403)
+    check("approve works", ad.post(f"/api/admin/doctors/{did}/decision", json={"decision": "approve"}).get_json()["status"] == "approved")
+    check("doctor now sees approved", d.get("/api/doctor/me").get_json()["profile"]["status"] == "approved")
+    r = ad.post(f"/api/admin/doctors/{did}/decision", json={"decision": "reject", "reason": "License expired"})
+    me = d.get("/api/doctor/me").get_json()["profile"]
+    check("revoke with reason works", r.status_code == 200 and me["status"] == "rejected" and me["reject_reason"] == "License expired")
+    au = ad.get("/api/admin/audit").get_json()
+    check("audit shows reviews + admin creation",
+          {"doctor_approved", "doctor_rejected", "admin_created"} <= {x["action"] for x in au["items"]} or au["total"] > 20)
+    acts = {row[0] for row in sql.execute("SELECT action FROM audit_log")}
+    check("audit log has every review action", {"doctor_approved", "doctor_rejected", "admin_created"} <= acts)
 
     # Per-IP limits (last: they block this test IP)
     for i in range(5):

@@ -60,6 +60,27 @@ MIGRATIONS = [
     ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;
     CREATE INDEX idx_users_role ON users(role)
     """,
+    # 3: doctor verification profiles (phase 2, step 2)
+    """
+    CREATE TABLE doctor_profiles (
+        user_id        INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        phone          TEXT NOT NULL,
+        license_no     TEXT NOT NULL,
+        authority      TEXT NOT NULL,
+        location       TEXT NOT NULL,
+        specialty      TEXT NOT NULL,
+        years          INTEGER NOT NULL,
+        workplace      TEXT NOT NULL DEFAULT '',
+        note           TEXT NOT NULL DEFAULT '',
+        status         TEXT NOT NULL DEFAULT 'pending'
+                       CHECK (status IN ('pending', 'approved', 'rejected')),
+        reject_reason  TEXT NOT NULL DEFAULT '',
+        submitted_at   TEXT NOT NULL,
+        reviewed_by    INTEGER REFERENCES users(id),
+        reviewed_at    TEXT
+    );
+    CREATE INDEX idx_doctor_status ON doctor_profiles(status, submitted_at)
+    """,
 ]
 
 _db_path: Path | None = None

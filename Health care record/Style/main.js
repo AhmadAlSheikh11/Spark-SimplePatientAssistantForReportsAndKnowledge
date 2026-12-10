@@ -59,7 +59,8 @@
     }
     const r = await fetch(url, opts);
     if (r.status === 401 && !url.startsWith("/api/auth/")) {
-      window.location.href = `${isAR ? "/auth_patient_ar" : "/auth_patient"}?mode=login&next=${encodeURIComponent(location.pathname)}`;
+      const login = location.pathname.startsWith("/doctor") ? "/auth_doctor" : "/auth_patient";
+      window.location.href = `${login}${isAR ? "_ar" : ""}?mode=login&next=${encodeURIComponent(location.pathname)}`;
       throw new Error(isAR ? "يرجى تسجيل الدخول." : "Please sign in.");
     }
     const data = await r.json().catch(() => ({}));
@@ -79,6 +80,16 @@
     "Empty message.": "اكتب سؤالك أولاً.",
     "File too large. Max is 20MB.": "الملف كبير جداً. الحد الأقصى 20 ميغابايت.",
     "Not found.": "غير موجود.",
+    "Please enter a valid phone number.": "يرجى إدخال رقم هاتف صحيح.",
+    "Please fill in all required fields.": "يرجى تعبئة كل الحقول المطلوبة.",
+    "Years of experience must be a number from 0 to 70.": "سنوات الخبرة يجب أن تكون رقماً من 0 إلى 70.",
+    "Please confirm that the information is correct.": "يرجى تأكيد صحة المعلومات.",
+    "Passwords do not match.": "كلمتا السر غير متطابقتين.",
+    "Please give a reason for rejecting.": "يرجى كتابة سبب الرفض.",
+    "Doctor not found.": "الطبيب غير موجود.",
+    "You do not have access to this.": "لا تملك صلاحية الوصول لهذا.",
+    "Cross-site request blocked.": "تم حظر الطلب.",
+    "Too many new accounts from this network. Try again later.": "تم إنشاء حسابات كثيرة من هذه الشبكة. حاول لاحقاً.",
   };
   function translateError(msg) {
     if (!isAR || !msg) return msg;
@@ -86,6 +97,32 @@
     if (msg.startsWith("Too many failed attempts")) return "محاولات خاطئة كثيرة. حاول مرة أخرى بعد 10 دقائق.";
     if (msg.startsWith("File type not allowed:")) return "نوع الملف غير مسموح:" + msg.slice("File type not allowed:".length);
     return msg;
+  }
+
+  // Where a signed-in user belongs (server gives the English path).
+  function roleHome(user) {
+    const home = (user && user.home) || "/";
+    if (!isAR) return home;
+    return home === "/" ? "/ar" : home + "_ar";
+  }
+
+  // Only same-site paths are allowed as ?next= targets.
+  function safePath(p) {
+    return p && /^\/[A-Za-z0-9_\-\/]*$/.test(p) && !p.startsWith("//") ? p : "";
+  }
+
+  // Builds an element with text (never HTML), so user data cannot inject markup.
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function shakeInputs(form) {
+    form.querySelectorAll(".input").forEach((x) => {
+      x.classList.remove("shake"); void x.offsetWidth; x.classList.add("shake");
+    });
   }
 
   function qs(name) {
@@ -342,7 +379,7 @@
   // ---------------- Language switch (EN <-> AR counterpart of this page) ----------------
   (function langSwitch() {
     const pairs = { "/": "/ar" };
-    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution"]
+    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution", "doctor", "admin"]
       .forEach((p) => { pairs[`/${p}`] = `/${p}_ar`; });
     const toAR = pairs[location.pathname];
     const toEN = Object.keys(pairs).find((k) => pairs[k] === location.pathname);
@@ -365,8 +402,11 @@
     if (!chip) return;
     api("/api/auth/me").then((data) => {
       if (data.user) {
-        chip.textContent = isAR ? "سجلي الطبي" : "My record";
-        chip.href = isAR ? "/record_ar" : "/record";
+        const names = isAR
+          ? { patient: "سجلي الطبي", doctor: "لوحة الطبيب", admin: "لوحة الإدارة" }
+          : { patient: "My record", doctor: "Doctor dashboard", admin: "Admin panel" };
+        chip.textContent = names[data.user.role] || (isAR ? "حسابي" : "My account");
+        chip.href = roleHome(data.user);
       }
     }).catch(() => {});
   })();
@@ -390,7 +430,7 @@
 
     const isLogin = qs("mode") === "login";
     const next = qs("next") || "";
-    const safeNext = /^\/[A-Za-z0-9_\-\/]*$/.test(next) && !next.startsWith("//") ? next : L.home;
+    const safeNext = safePath(next);
     const statusEl = document.getElementById("status");
     const setStatus = (text, kind) => flash(statusEl, text, kind);
     const swap = document.getElementById("swapMode");
@@ -406,8 +446,8 @@
       if (pass) { pass.autocomplete = "current-password"; pass.placeholder = L.pass; }
       const submit = document.getElementById("submitBtn");
       if (submit) submit.textContent = L.submit;
-      if (swap) { swap.textContent = L.swap; swap.href = L.base + (next ? `?next=${encodeURIComponent(safeNext)}` : ""); }
-    } else if (swap && next) {
+      if (swap) { swap.textContent = L.swap; swap.href = L.base + (safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""); }
+    } else if (swap && safeNext) {
       swap.href = `${L.base}?mode=login&next=${encodeURIComponent(safeNext)}`;
     }
 
@@ -419,37 +459,255 @@
       try {
         submit?.classList.add("is-loading");
         setStatus(isLogin ? L.signingIn : L.creating);
+        let data;
         if (isLogin) {
-          await api("/api/auth/login", { email, password });
+          data = await api("/api/auth/login", { email, password });
         } else {
           const name = (document.getElementById("pName")?.value || "").trim();
           const plan = form.querySelector("input[name='plan']:checked")?.value || "free";
-          await api("/api/auth/signup", { name, email, password, plan });
+          data = await api("/api/auth/signup", { name, email, password, plan });
         }
         setStatus(L.ok, "ok");
-        window.location.href = safeNext;
+        window.location.href = safeNext || roleHome(data.user);
       } catch (err) {
         submit?.classList.remove("is-loading");
         setStatus(String(err.message || err), "error");
-        form.querySelectorAll(".input").forEach((el) => {
-          el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
-        });
+        shakeInputs(form);
       }
     });
   })();
 
-  // ---------------- Doctor / institution forms (accounts arrive in phase 2) ----------------
+  // ---------------- Institution form (accounts arrive in a later step) ----------------
   (function comingSoonForms() {
-    ["doctorForm", "instForm"].forEach((id) => {
-      const form = document.getElementById(id);
-      if (!form) return;
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        flash(form.querySelector(".status"),
-          isAR ? "شكراً! حسابات الأطباء والمؤسسات قيد التطوير وستتوفر قريباً."
-               : "Thanks! Doctor and institution accounts are being built and will open soon.", "ok");
+    const form = document.getElementById("instForm");
+    if (!form) return;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      flash(form.querySelector(".status"),
+        isAR ? "شكراً! حسابات المؤسسات قيد التطوير وستتوفر قريباً."
+             : "Thanks! Institution accounts are being built and will open soon.", "ok");
+    });
+  })();
+
+  // ---------------- Doctor sign up / sign in ----------------
+  (function doctorAuth() {
+    const form = document.getElementById("doctorForm");
+    if (!form) return;
+    const L = isAR ? {
+      docTitle: "SPARK • تسجيل دخول الطبيب", title: "الطبيب • تسجيل الدخول", subtitle: "ادخل إلى لوحة الطبيب.",
+      submit: "تسجيل الدخول", swap: "إنشاء حساب طبيب", pass: "كلمة السر", base: "/auth_doctor_ar",
+      signingIn: "جاري تسجيل الدخول...", sending: "جاري إرسال الطلب...", ok: "تم! جاري التحويل...",
+    } : {
+      docTitle: "SPARK • Doctor Sign In", title: "Doctor • Sign In", subtitle: "Open your doctor dashboard.",
+      submit: "Sign In", swap: "Create a doctor account", pass: "Your password", base: "/auth_doctor",
+      signingIn: "Signing in...", sending: "Sending your application...", ok: "Done! Redirecting...",
+    };
+    const isLogin = qs("mode") === "login";
+    const next = safePath(qs("next"));
+    const statusEl = document.getElementById("status");
+    const val = (id) => (document.getElementById(id)?.value || "").trim();
+
+    if (isLogin) {
+      document.title = L.docTitle;
+      document.getElementById("title").textContent = L.title;
+      document.getElementById("subtitle").textContent = L.subtitle;
+      form.querySelectorAll("[data-signup-only]").forEach((x) => { x.hidden = true; });
+      const pass = document.getElementById("dPass");
+      pass.autocomplete = "current-password"; pass.placeholder = L.pass;
+      document.getElementById("submitBtn").textContent = L.submit;
+      const swap = document.getElementById("swapMode");
+      swap.textContent = L.swap; swap.href = L.base;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submit = document.getElementById("submitBtn");
+      try {
+        let data;
+        if (isLogin) {
+          submit.classList.add("is-loading"); flash(statusEl, L.signingIn);
+          data = await api("/api/auth/login", { email: val("dEmail"), password: document.getElementById("dPass").value });
+        } else {
+          if (document.getElementById("dPass").value !== document.getElementById("dPass2").value) {
+            throw new Error(translateError("Passwords do not match.") );
+          }
+          submit.classList.add("is-loading"); flash(statusEl, L.sending);
+          data = await api("/api/doctor/signup", {
+            name: val("dName"), email: val("dEmail"), password: document.getElementById("dPass").value,
+            phone: val("dPhone"), license_no: val("dLicense"), authority: val("dAuthority"),
+            location: val("dLocation"), specialty: val("dSpec"), years: val("dYears"),
+            workplace: val("dWork"), note: val("dNote"), agree: document.getElementById("dAgree").checked,
+          });
+        }
+        flash(statusEl, L.ok, "ok");
+        window.location.href = next || roleHome(data.user);
+      } catch (err) {
+        submit.classList.remove("is-loading");
+        flash(statusEl, String(err.message || err), "error");
+        shakeInputs(form);
+      }
+    });
+  })();
+
+  // ---------------- Doctor dashboard: verification status ----------------
+  (function doctorHome() {
+    const card = document.getElementById("docStatus");
+    if (!card) return;
+    const S = isAR ? {
+      pending: ["طلبك قيد المراجعة", "شكراً لتسجيلك! فريق SPARK يراجع بياناتك ورقم الترخيص. ستظهر النتيجة هنا."],
+      approved: ["تم توثيق حسابك ✓", "أصبحت طبيباً موثّقاً على SPARK. عندما يمنحك المرضى إذن الوصول ستظهر سجلاتهم هنا."],
+      rejected: ["لم تتم الموافقة على طلبك", "يمكنك التواصل مع إدارة SPARK لتصحيح البيانات."],
+      reason: "السبب: ",
+      keys: { phone: "الهاتف", license_no: "رقم الترخيص", authority: "الجهة المانحة", location: "الموقع",
+              specialty: "التخصص", years: "سنوات الخبرة", workplace: "مكان العمل", submitted_at: "تاريخ الطلب" },
+    } : {
+      pending: ["Your application is under review", "Thanks for signing up! The SPARK team is checking your details and license number. The result will appear here."],
+      approved: ["Your account is verified ✓", "You are now a verified doctor on SPARK. When patients grant you access, their records will appear here."],
+      rejected: ["Your application was not approved", "You can contact the SPARK team to correct your details."],
+      reason: "Reason: ",
+      keys: { phone: "Phone", license_no: "License number", authority: "Issuing authority", location: "Location",
+              specialty: "Specialty", years: "Years of experience", workplace: "Workplace", submitted_at: "Applied on" },
+    };
+    api("/api/doctor/me").then(({ user, profile }) => {
+      document.getElementById("docName").textContent = user.name;
+      document.getElementById("docId").textContent = user.patient_id;
+      if (!profile) return;
+      const [title, text] = S[profile.status];
+      card.dataset.state = profile.status;
+      document.getElementById("statusTitle").textContent = title;
+      document.getElementById("statusText").textContent = text;
+      const reason = document.getElementById("statusReason");
+      if (profile.status === "rejected" && profile.reject_reason) {
+        reason.textContent = S.reason + profile.reject_reason; reason.hidden = false;
+      }
+      const dl = document.getElementById("docDetails");
+      Object.entries(S.keys).forEach(([k, label]) => {
+        if (!profile[k] && profile[k] !== 0) return;
+        dl.append(el("dt", "", label), el("dd", "", k === "submitted_at" ? profile[k].replace("T", " ") : profile[k]));
+      });
+    }).catch((err) => { document.getElementById("statusTitle").textContent = String(err.message || err); });
+  })();
+
+  // ---------------- Admin panel: doctor review + audit log ----------------
+  (function adminPanel() {
+    const list = document.getElementById("docList");
+    if (!list) return;
+    const A = isAR ? {
+      approve: "موافقة", reject: "رفض", reasonPh: "سبب الرفض (مطلوب للرفض)", revoke: "سحب التوثيق",
+      empty: "لا توجد طلبات هنا.", page: (p, n) => `صفحة ${p} من ${n}`, approved: "تمت الموافقة ✓", rejected: "تم الرفض",
+      keys: { email: "البريد", phone: "الهاتف", license_no: "الترخيص", authority: "الجهة", location: "الموقع",
+              specialty: "التخصص", years: "الخبرة (سنوات)", workplace: "مكان العمل", note: "ملاحظة", reject_reason: "سبب الرفض" },
+    } : {
+      approve: "Approve", reject: "Reject", reasonPh: "Reason (required to reject)", revoke: "Revoke verification",
+      empty: "Nothing here.", page: (p, n) => `Page ${p} of ${n}`, approved: "Approved ✓", rejected: "Rejected",
+      keys: { email: "Email", phone: "Phone", license_no: "License", authority: "Authority", location: "Location",
+              specialty: "Specialty", years: "Experience (years)", workplace: "Workplace", note: "Note", reject_reason: "Reject reason" },
+    };
+    let status = "pending", docPage = 1, auditPage = 1;
+
+    function countUp(id, to) {
+      const node = document.getElementById(id);
+      const run = (node._run = (node._run || 0) + 1);  // a newer count cancels an older one
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduce || !to) { node.textContent = to; return; }
+      const start = performance.now();
+      const step = (now) => {
+        if (node._run !== run) return;
+        const k = Math.min(1, (now - start) / 700);
+        node.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    async function loadSummary() {
+      const { users, doctors } = await api("/api/admin/summary");
+      countUp("sumPatients", users.patient || 0);
+      countUp("sumDoctors", doctors.approved || 0);
+      countUp("sumPending", doctors.pending || 0);
+    }
+
+    function setPager(id, pg, pages, onGo) {
+      const pager = document.getElementById(id);
+      pager.hidden = pages <= 1;
+      pager.querySelector("[data-page-label]").textContent = A.page(pg, pages);
+      const prev = pager.querySelector("[data-page='prev']"), next = pager.querySelector("[data-page='next']");
+      prev.disabled = pg <= 1; next.disabled = pg >= pages;
+      prev.onclick = () => onGo(pg - 1); next.onclick = () => onGo(pg + 1);
+    }
+
+    function docCard(d, i) {
+      const card = el("article", "doc");
+      card.style.setProperty("--i", i);
+      const head = el("div", "doc__head");
+      const who = el("div");
+      who.append(el("div", "doc__name", d.name), el("div", "tiny muted", `${d.account_id} • ${d.submitted_at.replace("T", " ")}`));
+      head.append(who, el("span", "pill", d.specialty));
+      const dl = el("dl", "kv");
+      Object.entries(A.keys).forEach(([k, label]) => {
+        if (d[k] === "" || d[k] === null || d[k] === undefined) return;
+        dl.append(el("dt", "", label), el("dd", "", d[k]));
+      });
+      const actions = el("div", "doc__actions");
+      const reason = el("input", "input");
+      reason.placeholder = A.reasonPh; reason.maxLength = 500;
+      const out = el("div", "status");
+      const decide = async (decision, btn) => {
+        try {
+          btn.classList.add("is-loading");
+          await api(`/api/admin/doctors/${d.id}/decision`, { decision, reason: reason.value.trim() });
+          flash(out, decision === "approve" ? A.approved : A.rejected, "ok");
+          card.classList.add("is-leaving");
+          setTimeout(() => { loadDoctors(); loadSummary(); loadAudit(); }, 450);
+        } catch (err) {
+          btn.classList.remove("is-loading");
+          flash(out, String(err.message || err), "error");
+          reason.classList.remove("shake"); void reason.offsetWidth; reason.classList.add("shake");
+        }
+      };
+      if (status !== "approved") {
+        const ok = el("button", "btn btn--primary", A.approve);
+        ok.onclick = () => decide("approve", ok);
+        actions.append(ok);
+      }
+      if (status !== "rejected") {
+        const no = el("button", "btn btn--outline btn--danger", status === "approved" ? A.revoke : A.reject);
+        no.onclick = () => decide("reject", no);
+        actions.append(reason, no);
+      }
+      card.append(head, dl, actions, out);
+      return card;
+    }
+
+    async function loadDoctors(pg = docPage) {
+      const data = await api(`/api/admin/doctors?status=${status}&page=${pg}`);
+      docPage = data.page;
+      list.replaceChildren(...(data.items.length ? data.items.map(docCard) : [el("div", "empty", A.empty)]));
+      setPager("docPager", data.page, data.pages, loadDoctors);
+    }
+
+    async function loadAudit(pg = auditPage) {
+      const data = await api(`/api/admin/audit?page=${pg}`);
+      auditPage = data.page;
+      const body = document.getElementById("auditBody");
+      body.replaceChildren(...data.items.map((r) => {
+        const tr = el("tr");
+        [r.at.replace("T", " "), r.action, r.actor || "—", r.target || "—", r.ip || "—", r.detail || ""]
+          .forEach((v, i) => tr.append(el("td", i === 5 ? "wrap" : "", v)));
+        return tr;
+      }));
+      setPager("auditPager", data.page, data.pages, loadAudit);
+    }
+
+    document.querySelectorAll(".tab[data-status]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab[data-status]").forEach((x) => x.classList.toggle("is-active", x === tab));
+        status = tab.dataset.status; docPage = 1;
+        loadDoctors();
       });
     });
+
+    loadSummary(); loadDoctors(); loadAudit();
   })();
 
   // ---------------- MED PAIN VISUALS: body map + details ----------------

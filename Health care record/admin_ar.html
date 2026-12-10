@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • لوحة الإدارة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">لوحة الإدارة</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" href="#" data-action="logout">تسجيل الخروج</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">لوحة الإدارة</h2>
+        <p class="muted">مراجعة طلبات الأطباء وسجل التدقيق.</p>
+      </div>
+
+      <div class="stats">
+        <div class="card stat reveal" style="--d:0ms"><div class="stat__num" id="sumPatients">0</div><div class="muted tiny">المرضى</div></div>
+        <div class="card stat reveal" style="--d:80ms"><div class="stat__num" id="sumDoctors">0</div><div class="muted tiny">الأطباء</div></div>
+        <div class="card stat stat--amber reveal" style="--d:160ms"><div class="stat__num" id="sumPending">0</div><div class="muted tiny">بانتظار المراجعة</div></div>
+      </div>
+
+      <section class="card page reveal" style="margin-top:16px;">
+        <div class="tool__top">
+          <h3 class="h3">طلبات الأطباء</h3>
+          <div class="tabs" role="tablist">
+            <button class="tab is-active" role="tab" data-status="pending">بانتظار المراجعة</button>
+            <button class="tab" role="tab" data-status="approved">موافق عليهم</button>
+            <button class="tab" role="tab" data-status="rejected">مرفوضون</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="doc-list" id="docList" aria-live="polite"></div>
+        <div class="pager" id="docPager">
+          <button class="btn btn--outline" data-page="prev">السابق</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">التالي</button>
+        </div>
+      </section>
+
+      <section class="card page reveal" style="margin-top:16px;">
+        <h3 class="h3">سجل التدقيق</h3>
+        <p class="muted">كل عملية مهمة على الموقع. لا يمكن تعديله أو حذفه.</p>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>الوقت</th><th>العملية</th><th>المنفّذ</th><th>الهدف</th><th>IP</th><th>تفاصيل</th></tr></thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="auditPager">
+          <button class="btn btn--outline" data-page="prev">السابق</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">التالي</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

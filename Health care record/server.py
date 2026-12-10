@@ -9,11 +9,8 @@
 #   OPENAI_API_KEY        optional, enables real AI answers
 
 import os
-import re
-import secrets
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
-from functools import wraps
 from pathlib import Path
 
 from flask import (
@@ -30,10 +27,13 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 import db
+from core import (
+    DUMMY_HASH, EMAIL_RE, api_user, audit, current_user, fail, generate_account_id,
+    login_url, now_iso, page, page_user, public_user, start_session, too_many,
+)
 
 # ---------------- Paths ----------------
 BASE_DIR = Path(__file__).resolve().parent
-HTML_DIR = BASE_DIR
 STYLE_DIR = BASE_DIR / "Style"
 IMAGES_DIR = BASE_DIR / "images"
 
@@ -67,6 +67,9 @@ if os.getenv("SPARK_TRUST_PROXY") == "1":
 
 db.init_app(app, DATA_DIR / "spark.db")
 
+import doctors  # noqa: E402  (needs the database set up first)
+app.register_blueprint(doctors.bp)
+
 
 # ---------------- Optional OpenAI ----------------
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -80,109 +83,11 @@ except Exception:
 
 
 # ---------------- Helpers ----------------
-DUMMY_HASH = generate_password_hash("not-a-real-password")
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PLANS = {"free", "plus_monthly", "plus_yearly"}
-
-
-def now_iso():
-    return datetime.now().isoformat(timespec="seconds")
 
 
 def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
-
-
-def fail(message: str, status: int = 400):
-    return jsonify({"ok": False, "error": message}), status
-
-
-def generate_patient_id() -> str:
-    con = db.get_db()
-    while True:
-        pid = str(secrets.randbelow(90_000_000) + 10_000_000)  # 8 digits
-        if not con.execute("SELECT 1 FROM users WHERE patient_id = ?", (pid,)).fetchone():
-            return pid
-
-
-def client_ip() -> str:
-    return request.remote_addr or ""
-
-
-def audit(action: str, actor_id=None, target_id=None, detail: str | None = None):
-    """Append one line to the audit log (it can never be edited or deleted)."""
-    con = db.get_db()
-    con.execute(
-        "INSERT INTO audit_log (at, actor_id, action, target_id, ip, detail) VALUES (?, ?, ?, ?, ?, ?)",
-        (now_iso(), actor_id, action, target_id, client_ip(), detail),
-    )
-    con.commit()
-
-
-def too_many(action: str, limit: int, minutes: int) -> bool:
-    """True when this IP did `action` at least `limit` times in the last `minutes`."""
-    since = (datetime.now() - timedelta(minutes=minutes)).isoformat(timespec="seconds")
-    n = db.get_db().execute(
-        "SELECT COUNT(*) FROM audit_log WHERE ip = ? AND action = ? AND at > ?",
-        (client_ip(), action, since),
-    ).fetchone()[0]
-    return n >= limit
-
-
-def start_session(user):
-    """Fresh session on every sign-in (old session data is dropped)."""
-    session.clear()
-    session.permanent = True
-    session["user_id"] = user["id"]
-    session["sv"] = user["session_version"]
-
-
-def current_user():
-    uid = session.get("user_id")
-    if not uid:
-        return None
-    user = db.get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
-    # Bumping users.session_version signs the user out on every device.
-    if not user or session.get("sv") != user["session_version"]:
-        session.clear()
-        return None
-    return user
-
-
-def login_url() -> str:
-    login = "/auth_patient_ar" if request.path.endswith("_ar") else "/auth_patient"
-    return f"{login}?mode=login&next={request.path}"
-
-
-def page_user(*roles):
-    """For HTML pages: signed-out visitors go to login; other roles go home."""
-    def deco(view):
-        @wraps(view)
-        def wrapper(*args, **kwargs):
-            user = current_user()
-            if not user:
-                return redirect(login_url())
-            if roles and user["role"] not in roles:
-                return redirect("/ar" if request.path.endswith("_ar") else "/")
-            return view(*args, **kwargs)
-        return wrapper
-    return deco
-
-
-def api_user(*roles):
-    """For API endpoints: 401 when signed out, 403 for a role that is not allowed.
-    Everything is denied unless a role is listed here."""
-    def deco(view):
-        @wraps(view)
-        def wrapper(*args, **kwargs):
-            user = current_user()
-            if not user:
-                return fail("Please sign in.", 401)
-            if user["role"] not in roles:
-                return fail("You do not have access to this.", 403)
-            return view(user, *args, **kwargs)
-        return wrapper
-    return deco
 
 
 # ---------------- Request guards and security headers ----------------
@@ -228,16 +133,6 @@ def security_headers(resp):
     return resp
 
 
-def public_user(user) -> dict:
-    return {
-        "patient_id": user["patient_id"],
-        "name": user["name"],
-        "email": user["email"],
-        "plan": user["plan"],
-        "role": user["role"],
-    }
-
-
 def record_payload(user) -> dict:
     con = db.get_db()
     rec = con.execute("SELECT symptoms, updated_at FROM records WHERE user_id = ?", (user["id"],)).fetchone()
@@ -273,10 +168,6 @@ def save_symptoms(user, symptoms: str):
 
 
 # ---------------- HTML routes ----------------
-def page(name):
-    return send_from_directory(HTML_DIR, name)
-
-
 @app.get("/")
 def home():
     return page("index.html")
@@ -389,7 +280,7 @@ def api_signup():
     if con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
         return fail("An account with this email already exists.", 409)
 
-    pid = generate_patient_id()
+    pid = generate_account_id()
     cur = con.execute(
         "INSERT INTO users (patient_id, name, email, password_hash, plan, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         (pid, name, email, generate_password_hash(password), plan, now_iso()),

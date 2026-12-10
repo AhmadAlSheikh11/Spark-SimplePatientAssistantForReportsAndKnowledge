@@ -41,55 +41,55 @@
 
           <div class="divider"></div>
 
-          <form id="doctorForm" class="stack">
-            <label class="tiny muted">الاسم الكامل (كما في الترخيص)</label>
-            <input class="input" id="dName" placeholder="د. الاسم الكامل" autocomplete="name" required>
+          <form id="doctorForm" class="stack" novalidate>
+            <label class="tiny muted" for="dName" data-signup-only>الاسم الكامل (كما في الترخيص)</label>
+            <input class="input" id="dName" placeholder="د. الاسم الكامل" autocomplete="name" required data-signup-only>
 
-            <label class="tiny muted">البريد الإلكتروني</label>
+            <label class="tiny muted" for="dEmail">البريد الإلكتروني</label>
             <input class="input" id="dEmail" placeholder="doctor@email.com" type="email" dir="ltr" autocomplete="email" required>
 
-            <label class="tiny muted">رقم الهاتف</label>
-            <input class="input" id="dPhone" placeholder="+970 5x xxx xxxx" dir="ltr" inputmode="tel" required>
+            <label class="tiny muted" for="dPhone" data-signup-only>رقم الهاتف</label>
+            <input class="input" id="dPhone" placeholder="+970 5x xxx xxxx" dir="ltr" inputmode="tel" autocomplete="tel" required data-signup-only>
 
-            <div class="divider"></div>
+            <div class="divider" data-signup-only></div>
 
-            <label class="tiny muted">رقم ترخيص مزاولة المهنة</label>
-            <input class="input" id="dLicense" placeholder="رقم الترخيص / رقم التسجيل" required>
+            <label class="tiny muted" for="dLicense" data-signup-only>رقم ترخيص مزاولة المهنة</label>
+            <input class="input" id="dLicense" placeholder="رقم الترخيص / رقم التسجيل" required data-signup-only>
 
-            <label class="tiny muted">الجهة المانحة</label>
-            <input class="input" id="dAuthority" placeholder="وزارة الصحة / نقابة الأطباء" required>
+            <label class="tiny muted" for="dAuthority" data-signup-only>الجهة المانحة</label>
+            <input class="input" id="dAuthority" placeholder="وزارة الصحة / نقابة الأطباء" required data-signup-only>
 
-            <label class="tiny muted">الدولة / المدينة</label>
-            <input class="input" id="dLocation" placeholder="فلسطين، الخليل" required>
+            <label class="tiny muted" for="dLocation" data-signup-only>الدولة / المدينة</label>
+            <input class="input" id="dLocation" placeholder="فلسطين، الخليل" required data-signup-only>
 
-            <label class="tiny muted">التخصص</label>
-            <input class="input" id="dSpec" placeholder="قلب، أنف وأذن وحنجرة، ..." required>
+            <label class="tiny muted" for="dSpec" data-signup-only>التخصص</label>
+            <input class="input" id="dSpec" placeholder="قلب، أنف وأذن وحنجرة، ..." required data-signup-only>
 
-            <label class="tiny muted">سنوات الخبرة</label>
-            <input class="input" id="dYears" placeholder="مثال: 5" inputmode="numeric" required>
+            <label class="tiny muted" for="dYears" data-signup-only>سنوات الخبرة</label>
+            <input class="input" id="dYears" placeholder="مثال: 5" type="number" min="0" max="70" inputmode="numeric" required data-signup-only>
 
-            <label class="tiny muted">اسم العيادة / المستشفى (اختياري)</label>
-            <input class="input" id="dWork" placeholder="مكان العمل (اختياري)" >
+            <label class="tiny muted" for="dWork" data-signup-only>اسم العيادة / المستشفى (اختياري)</label>
+            <input class="input" id="dWork" placeholder="مكان العمل (اختياري)"  data-signup-only>
 
-            <div class="divider"></div>
+            <div class="divider" data-signup-only></div>
 
-            <label class="tiny muted">كلمة السر</label>
+            <label class="tiny muted" for="dPass">كلمة السر</label>
             <input class="input" id="dPass" placeholder="8 أحرف على الأقل" type="password" dir="ltr" autocomplete="new-password" required>
 
-            <label class="tiny muted">تأكيد كلمة السر</label>
-            <input class="input" id="dPass2" placeholder="أعد كتابة كلمة السر" type="password" dir="ltr" autocomplete="new-password" required>
+            <label class="tiny muted" for="dPass2" data-signup-only>تأكيد كلمة السر</label>
+            <input class="input" id="dPass2" placeholder="أعد كتابة كلمة السر" type="password" dir="ltr" autocomplete="new-password" required data-signup-only>
 
-            <label class="tiny muted">ملاحظة للتحقق (اختياري)</label>
-            <textarea class="textarea" id="dNote" rows="3" placeholder="أي معلومات إضافية تساعد في التحقق…"></textarea>
+            <label class="tiny muted" for="dNote" data-signup-only>ملاحظة للتحقق (اختياري)</label>
+            <textarea class="textarea" id="dNote" rows="3" maxlength="1000" placeholder="أي معلومات إضافية تساعد في التحقق…" data-signup-only></textarea>
 
-            <label class="checkline">
-              <input type="checkbox" id="dAgree" required>
+            <label class="checkline" data-signup-only>
+              <input type="checkbox" id="dAgree">
               <span class="muted">أؤكد أن المعلومات صحيحة، وأفهم أن التحقق مطلوب لتفعيل ميزات الأطباء.</span>
             </label>
 
             <div class="row">
               <button class="btn btn--primary" type="submit" id="submitBtn">إرسال للتحقق</button>
-              <a class="btn btn--outline" href="/auth_doctor_ar?mode=login">تسجيل الدخول بدلاً من ذلك</a>
+              <a class="btn btn--outline" id="swapMode" href="/auth_doctor_ar?mode=login">عندي حساب بالفعل</a>
             </div>
 
             <div class="status" id="status" aria-live="polite"></div>
@@ -97,15 +97,18 @@
         </section>
 
         <aside class="card sub">
-          <h3 class="h3">التحقق من الطبيب</h3>
-          <p class="muted">نطلب هذه البيانات لنتأكد أن كل حساب طبيب حقيقي وموثوق.</p>
+          <h3 class="h3">كيف يتم التحقق؟</h3>
+          <p class="muted">بعد إرسال طلبك تراجع إدارة SPARK بياناتك يدوياً. حتى تتم الموافقة لا يستطيع الحساب رؤية أي بيانات مرضى.</p>
+          <ol class="steps">
+            <li><span class="steps__n">1</span>ترسل بياناتك ورقم الترخيص</li>
+            <li><span class="steps__n">2</span>نراجعها ونتحقق من الترخيص</li>
+            <li><span class="steps__n">3</span>تصلك الموافقة في لوحة الطبيب</li>
+            <li><span class="steps__n">4</span>المرضى يختارونك ويمنحونك الإذن</li>
+          </ol>
           <div class="note">
             <span class="note__spark"></span>
-            لاحقاً: رفع صورة الهوية والترخيص، رمز تحقق عبر الهاتف أو البريد، وموافقة من الإدارة.
+            لاحقاً: رفع صورة الترخيص والهوية.
           </div>
-          <div class="divider"></div>
-          <div class="pill" style="display:inline-flex;">لماذا كل هذه الحقول؟</div>
-          <p class="muted" style="margin-top:10px;">لزيادة الثقة ومنع الحسابات الوهمية: رقم الترخيص، الجهة المانحة، الموقع، التخصص، وسنوات الخبرة.</p>
         </aside>
       </div>
     </div>

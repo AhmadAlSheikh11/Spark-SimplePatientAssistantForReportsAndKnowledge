@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • Doctor Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">Doctor Dashboard</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/">Home</a>
+      <a class="chip" href="#" data-action="logout">Log out</a>
+      <a class="chip" data-lang-switch href="/ar">AR</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">Doctor Dashboard <span class="wave" id="docName"></span></h2>
+        <p class="muted">Your account status and professional details. <span class="tiny">Account ID:</span> <span class="id" id="docId">—</span></p>
+      </div>
+
+      <section class="card page verify" id="docStatus" data-state="loading" aria-live="polite">
+        <div class="verify__orb" aria-hidden="true"><span></span><span></span><span></span>
+          <div class="verify__icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </div>
+        <div class="verify__text">
+          <h3 class="h3" id="statusTitle">Loading...</h3>
+          <p class="muted" id="statusText"></p>
+          <div class="note verify__reason" id="statusReason" hidden></div>
+        </div>
+      </section>
+
+      <section class="card sub reveal" style="margin-top:16px;">
+        <h3 class="h3">Your professional details</h3>
+        <dl class="kv" id="docDetails"></dl>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>Made with <span class="footer__heart">♥</span> for better care</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>
