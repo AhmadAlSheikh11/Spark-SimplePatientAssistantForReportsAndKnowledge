@@ -81,6 +81,21 @@ MIGRATIONS = [
     );
     CREATE INDEX idx_doctor_status ON doctor_profiles(status, submitted_at)
     """,
+    # 4: patient -> doctor access grants (phase 2, step 3). Rows are never deleted:
+    # revoking sets revoked_at, so the history stays.
+    """
+    CREATE TABLE access_grants (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        doctor_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        granted_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL,
+        revoked_at  TEXT
+    );
+    CREATE UNIQUE INDEX idx_grants_open ON access_grants(patient_id, doctor_id) WHERE revoked_at IS NULL;
+    CREATE INDEX idx_grants_doctor ON access_grants(doctor_id, revoked_at, expires_at);
+    CREATE INDEX idx_grants_patient ON access_grants(patient_id, granted_at)
+    """,
 ]
 
 _db_path: Path | None = None

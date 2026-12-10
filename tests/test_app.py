@@ -202,6 +202,58 @@ def main():
     acts = {row[0] for row in sql.execute("SELECT action FROM audit_log")}
     check("audit log has every review action", {"doctor_approved", "doctor_rejected", "admin_created"} <= acts)
 
+    # ---- Phase 2, step 3: patient grants a verified doctor access ----
+    import sharing
+    pa = app.test_client(); pa.post("/api/auth/login", json={"email": "alice@x.com", "password": "alicepass123"})
+    dana_id = did
+    check("sharing page for patients only", pa.get("/sharing_ar").status_code == 200 and d.get("/sharing").status_code == 302)
+    check("doctor list hidden from doctors", d.get("/api/patient/doctors").status_code == 403)
+    check("rejected doctor not listed", pa.get("/api/patient/doctors").get_json()["total"] == 0)
+    check("cannot grant to unverified doctor", pa.post("/api/patient/grants", json={"doctor_id": dana_id}).status_code == 404)
+    ad.post(f"/api/admin/doctors/{dana_id}/decision", json={"decision": "approve"})
+    lst = pa.get("/api/patient/doctors?q=cardio").get_json()
+    check("verified doctor listed, search works", lst["total"] == 1 and lst["items"][0]["name"] == "Dr Dana")
+    check("doctor list hides email and phone", "email" not in lst["items"][0] and "phone" not in lst["items"][0])
+    check("search escapes wildcards", pa.get("/api/patient/doctors?q=%25").get_json()["total"] == 0)
+    check("cannot grant to a patient account", pa.post("/api/patient/grants", json={"doctor_id": 2}).status_code == 404)
+    check("duration must be 7/30/90", pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 365}).status_code == 400)
+    alice_id = sql.execute("SELECT id FROM users WHERE email = 'alice@x.com'").fetchone()[0]
+    with app.app_context():
+        before = sharing.has_access(dana_id, alice_id)
+    r = pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 30})
+    with app.app_context():
+        after = sharing.has_access(dana_id, alice_id)
+    check("grant gives access (was none before)", r.status_code == 200 and not before and after)
+    g = pa.get("/api/patient/grants").get_json()["items"]
+    check("grant listed with expiry", len(g) == 1 and g[0]["id"] == dana_id and g[0]["expires_at"] > g[0]["granted_at"])
+    pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 90})
+    check("renewing keeps one open grant", len(pa.get("/api/patient/grants").get_json()["items"]) == 1
+          and sql.execute("SELECT COUNT(*) FROM access_grants WHERE revoked_at IS NULL").fetchone()[0] == 1)
+    other = app.test_client(); other.post("/api/auth/login", json={"email": "c@x.com", "password": "cpassword12"})
+    check("bob's grants are not alice's", b.get("/api/patient/grants").status_code in (200, 401)
+          and (b.get("/api/patient/grants").get_json() or {}).get("items", []) == [])
+    check("cross-site grant blocked", pa.post("/api/patient/grants", json={"doctor_id": dana_id},
+                                              headers={"Origin": "https://evil.example"}).status_code == 403)
+    ad.post(f"/api/admin/doctors/{dana_id}/decision", json={"decision": "reject", "reason": "test"})
+    with app.app_context():
+        check("revoking verification stops access", not sharing.has_access(dana_id, alice_id))
+    ad.post(f"/api/admin/doctors/{dana_id}/decision", json={"decision": "approve"})
+    sql.execute("UPDATE access_grants SET expires_at = '2000-01-01T00:00:00' WHERE revoked_at IS NULL"); sql.commit()
+    with app.app_context():
+        check("expired grant gives no access", not sharing.has_access(dana_id, alice_id))
+    check("expired grant not listed", pa.get("/api/patient/grants").get_json()["items"] == [])
+    pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 7})
+    check("revoke works", pa.post(f"/api/patient/grants/{dana_id}/revoke").status_code == 200)
+    with app.app_context():
+        check("revoked grant gives no access", not sharing.has_access(dana_id, alice_id))
+    check("revoke twice -> 404", pa.post(f"/api/patient/grants/{dana_id}/revoke").status_code == 404)
+    log = pa.get("/api/patient/access-log").get_json()
+    acts = [x["action"] for x in log["items"]]
+    check("patient sees grant/revoke history with doctor name",
+          "access_granted" in acts and "access_revoked" in acts and log["items"][0]["doctor"] == "Dr Dana")
+    check("history rows are this patient's only", log["total"] == sql.execute(
+        "SELECT COUNT(*) FROM audit_log WHERE actor_id = ? AND action IN ('access_granted','access_revoked')", (alice_id,)).fetchone()[0])
+
     # Per-IP limits (last: they block this test IP)
     for i in range(5):
         app.test_client().post("/api/auth/signup", json={"name": "S", "email": f"s{i}@x.com", "password": "spassword12"})

@@ -69,6 +69,8 @@ db.init_app(app, DATA_DIR / "spark.db")
 
 import doctors  # noqa: E402  (needs the database set up first)
 app.register_blueprint(doctors.bp)
+import sharing  # noqa: E402
+app.register_blueprint(sharing.bp)
 
 
 # ---------------- Optional OpenAI ----------------

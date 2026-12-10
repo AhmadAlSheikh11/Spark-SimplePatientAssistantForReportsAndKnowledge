@@ -90,6 +90,8 @@
     "You do not have access to this.": "لا تملك صلاحية الوصول لهذا.",
     "Cross-site request blocked.": "تم حظر الطلب.",
     "Too many new accounts from this network. Try again later.": "تم إنشاء حسابات كثيرة من هذه الشبكة. حاول لاحقاً.",
+    "Choose 7, 30 or 90 days.": "اختر 7 أو 30 أو 90 يوماً.",
+    "Nothing to revoke.": "لا يوجد إذن لسحبه.",
   };
   function translateError(msg) {
     if (!isAR || !msg) return msg;
@@ -379,7 +381,7 @@
   // ---------------- Language switch (EN <-> AR counterpart of this page) ----------------
   (function langSwitch() {
     const pairs = { "/": "/ar" };
-    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution", "doctor", "admin"]
+    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution", "doctor", "admin", "sharing"]
       .forEach((p) => { pairs[`/${p}`] = `/${p}_ar`; });
     const toAR = pairs[location.pathname];
     const toEN = Object.keys(pairs).find((k) => pairs[k] === location.pathname);
@@ -708,6 +710,186 @@
     });
 
     loadSummary(); loadDoctors(); loadAudit();
+  })();
+
+  // ---------------- Record sharing: grant / revoke doctor access ----------------
+  (function sharingPage() {
+    const results = document.getElementById("doctorResults");
+    if (!results) return;
+    const S = isAR ? {
+      grant: "منح الإذن", confirm: "اضغط للتأكيد", revoke: "سحب الإذن", confirmRevoke: "تأكيد السحب",
+      granted: "لديه إذن ✓", renew: "تجديد الإذن", left: "يوم", until: "حتى ", years: "سنوات خبرة",
+      verified: "موثّق", noGrants: "لم تمنح أي طبيب إذناً بعد.", noDocs: "لا يوجد أطباء مطابقون.",
+      grantedOk: "تم منح الإذن.", revokedOk: "تم سحب الإذن.", page: (p, n) => `صفحة ${p} من ${n}`, noLog: "لا يوجد نشاط بعد.",
+      actions: { access_granted: "منحت إذناً", access_revoked: "سحبت الإذن", record_viewed: "فتح سجلك",
+                 file_viewed: "فتح ملفاً", note_added: "أضاف ملاحظة" },
+    } : {
+      grant: "Grant access", confirm: "Tap to confirm", revoke: "Revoke", confirmRevoke: "Confirm revoke",
+      granted: "Has access ✓", renew: "Renew access", left: "days", until: "Until ", years: "yrs experience",
+      verified: "Verified", noGrants: "You have not given any doctor access yet.", noDocs: "No matching doctors.",
+      grantedOk: "Access granted.", revokedOk: "Access revoked.", page: (p, n) => `Page ${p} of ${n}`, noLog: "No activity yet.",
+      actions: { access_granted: "You granted access", access_revoked: "You revoked access", record_viewed: "Opened your record",
+                 file_viewed: "Opened a file", note_added: "Added a note" },
+    };
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let days = 30, q = "", docPage = 1, logPage = 1, grantedIds = new Set();
+
+    // One shared gradient for every countdown ring.
+    document.body.insertAdjacentHTML("beforeend",
+      '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="ringGrad" x1="0" x2="1">' +
+      '<stop offset="0" stop-color="#2E6BFF"/><stop offset="1" stop-color="#18BFA7"/></linearGradient></defs></svg>');
+
+    function burst(node) {
+      if (reduce) return;
+      const r = node.getBoundingClientRect();
+      const colors = ["#2E6BFF", "#18BFA7", "#FFB020"];
+      for (let i = 0; i < 14; i++) {
+        const b = el("span", "burst");
+        const a = (Math.PI * 2 * i) / 14;
+        b.style.left = `${r.left + r.width / 2}px`; b.style.top = `${r.top + r.height / 2}px`;
+        b.style.background = colors[i % 3];
+        b.style.setProperty("--dx", `${Math.cos(a) * 60}px`); b.style.setProperty("--dy", `${Math.sin(a) * 60}px`);
+        document.body.append(b);
+        setTimeout(() => b.remove(), 850);
+      }
+    }
+
+    // Two-step button: first tap arms it, second tap (within 4 s) runs the action.
+    function confirmButton(btn, armedText, action) {
+      const original = btn.textContent;
+      let timer = null;
+      btn.addEventListener("click", async () => {
+        if (!btn.classList.contains("is-confirm")) {
+          btn.classList.add("is-confirm"); btn.textContent = armedText;
+          timer = setTimeout(() => { btn.classList.remove("is-confirm"); btn.textContent = original; }, 4000);
+          return;
+        }
+        clearTimeout(timer);
+        btn.classList.remove("is-confirm"); btn.classList.add("is-loading");
+        try { await action(); } catch (err) {
+          btn.classList.remove("is-loading"); btn.textContent = original;
+          alertStatus(String(err.message || err));
+        }
+      });
+    }
+
+    function alertStatus(text, kind = "error") {
+      let box = document.getElementById("shareStatus");
+      if (!box) {
+        box = el("div", "status"); box.id = "shareStatus"; box.setAttribute("aria-live", "polite");
+        results.parentNode.insertBefore(box, results);
+      }
+      flash(box, text, kind);
+    }
+
+    function setPager(id, pg, pages, onGo) {
+      const pager = document.getElementById(id);
+      pager.hidden = pages <= 1;
+      pager.querySelector("[data-page-label]").textContent = S.page(pg, pages);
+      const prev = pager.querySelector("[data-page='prev']"), next = pager.querySelector("[data-page='next']");
+      prev.disabled = pg <= 1; next.disabled = pg >= pages;
+      prev.onclick = () => onGo(pg - 1); next.onclick = () => onGo(pg + 1);
+    }
+
+    function initials(name) {
+      return (name || "?").replace(/^(dr\.?|د\.)\s*/i, "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    }
+
+    function ring(grantedAt, expiresAt) {
+      const total = new Date(expiresAt) - new Date(grantedAt);
+      const left = Math.max(0, new Date(expiresAt) - Date.now());
+      const daysLeft = Math.ceil(left / 86400000);
+      const wrap = el("div", "ring");
+      wrap.innerHTML = '<svg viewBox="0 0 58 58" aria-hidden="true"><circle class="ring__bg" cx="29" cy="29" r="24"/><circle class="ring__fg" cx="29" cy="29" r="24"/></svg>';
+      const txt = el("div", "ring__txt", daysLeft);
+      txt.append(el("small", "", S.left));
+      wrap.append(txt);
+      const fg = wrap.querySelector(".ring__fg");
+      requestAnimationFrame(() => requestAnimationFrame(() => { fg.style.strokeDashoffset = 151 * (1 - left / total); }));
+      return wrap;
+    }
+
+    async function loadGrants() {
+      const { items } = await api("/api/patient/grants");
+      grantedIds = new Set(items.map((g) => g.id));
+      document.getElementById("grantCount").textContent = items.length;
+      const list = document.getElementById("grantList");
+      list.replaceChildren(...(items.length ? items.map((g, i) => {
+        const card = el("article", "grant");
+        card.style.setProperty("--i", i);
+        const info = el("div", "grant__info");
+        info.append(el("div", "grant__name", g.name),
+          el("div", "tiny muted", `${g.specialty} • ${g.location}`),
+          el("div", "tiny muted", S.until + g.expires_at.slice(0, 10)));
+        const btn = el("button", "btn btn--outline btn--danger", S.revoke);
+        confirmButton(btn, S.confirmRevoke, async () => {
+          await api(`/api/patient/grants/${g.id}/revoke`, {});
+          card.classList.add("is-leaving");
+          alertStatus(S.revokedOk, "ok");
+          setTimeout(() => { loadGrants(); loadDoctors(); loadLog(); }, 450);
+        });
+        card.append(ring(g.granted_at, g.expires_at), info, btn);
+        return card;
+      }) : [el("div", "empty", S.noGrants)]));
+    }
+
+    async function loadDoctors(pg = docPage) {
+      const data = await api(`/api/patient/doctors?page=${pg}&q=${encodeURIComponent(q)}`);
+      docPage = data.page;
+      results.replaceChildren(...(data.items.length ? data.items.map((d, i) => {
+        const has = grantedIds.has(d.id);
+        const tile = el("article", "doc-tile" + (has ? " is-granted" : ""));
+        tile.style.setProperty("--i", i);
+        const top = el("div", "doc-tile__top");
+        const who = el("div");
+        who.append(el("div", "doc__name", d.name), el("span", "verified", S.verified));
+        top.append(el("div", "avatar", initials(d.name)), who);
+        const meta = el("div", "tiny muted", [d.specialty, d.location, `${d.years} ${S.years}`].filter(Boolean).join(" • "));
+        tile.append(top, meta);
+        if (d.workplace) tile.append(el("div", "tiny muted", d.workplace));
+        const btn = el("button", "btn " + (has ? "btn--outline" : "btn--primary"), has ? S.renew : S.grant);
+        confirmButton(btn, S.confirm, async () => {
+          await api("/api/patient/grants", { doctor_id: d.id, days });
+          burst(btn);
+          alertStatus(S.grantedOk, "ok");
+          await loadGrants(); await loadDoctors(); loadLog();
+        });
+        tile.append(btn);
+        return tile;
+      }) : [el("div", "empty", S.noDocs)]));
+      setPager("doctorPager", data.page, data.pages, loadDoctors);
+    }
+
+    async function loadLog(pg = logPage) {
+      const data = await api(`/api/patient/access-log?page=${pg}`);
+      logPage = data.page;
+      const body = document.getElementById("logBody");
+      body.replaceChildren(...(data.items.length ? data.items.map((r) => {
+        const tr = el("tr");
+        const detail = r.detail && /^\d+ days$/.test(r.detail) ? (isAR ? `${parseInt(r.detail, 10)} يوماً` : r.detail) : (r.detail || "");
+        [r.at.replace("T", " "), S.actions[r.action] || r.action, r.doctor || "—", detail]
+          .forEach((v, i) => tr.append(el("td", i === 3 ? "wrap" : "", v)));
+        return tr;
+      }) : [(() => { const tr = el("tr"); const td = el("td", "empty", S.noLog); td.colSpan = 4; tr.append(td); return tr; })()]));
+      setPager("logPager", data.page, data.pages, loadLog);
+    }
+
+    document.querySelectorAll("#days .tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll("#days .tab").forEach((x) => {
+          x.classList.toggle("is-active", x === tab); x.setAttribute("aria-checked", x === tab);
+        });
+        days = Number(tab.dataset.days);
+      });
+    });
+    let typing = null;
+    document.getElementById("docSearch").addEventListener("input", (e) => {
+      clearTimeout(typing);
+      typing = setTimeout(() => { q = e.target.value.trim(); docPage = 1; loadDoctors(); }, 250);
+    });
+
+    loadGrants().then(() => loadDoctors()).catch((err) => alertStatus(String(err.message || err)));
+    loadLog().catch(() => {});
   })();
 
   // ---------------- MED PAIN VISUALS: body map + details ----------------

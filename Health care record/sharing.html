@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • Share Record</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">Share your record with your doctor</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/">Home</a>
+      <a class="chip" href="/record">MED CLOUD</a>
+      <a class="chip" href="/med_search">MED SEARCH AI</a>
+      <a class="chip" href="#" data-action="logout">Log out</a>
+      <a class="chip" data-lang-switch href="/ar">AR</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">Share Your Record</h2>
+        <p class="muted">You decide who sees your record and for how long. You can revoke access anytime.</p>
+      </div>
+
+      <section class="card page reveal">
+        <div class="tool__top">
+          <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></div>
+          <span class="pill" id="grantCount">0</span>
+        </div>
+        <h3 class="h3" style="margin-top:12px;">Doctors with access</h3>
+        <p class="muted">These doctors can read your record and files until access ends.</p>
+        <div class="grant-list" id="grantList" aria-live="polite"></div>
+        <div class="note" style="margin-top:12px;"><span class="note__spark"></span>Doctors can only read, never change your data. Every access is logged here.</div>
+      </section>
+
+      <section class="card page reveal" style="margin-top:16px;">
+        <h3 class="h3">Find a verified doctor</h3>
+        <p class="muted">Only doctors verified by the SPARK team appear here.</p>
+        <div class="finder">
+          <input class="input" id="docSearch" type="search" maxlength="60" placeholder="Search by name, specialty or city" autocomplete="off">
+          <div class="finder__dur">
+            <span class="tiny muted">Access for:</span>
+            <div class="tabs" role="radiogroup" id="days">
+              <button class="tab" role="radio" data-days="7">7 days</button>
+              <button class="tab is-active" role="radio" data-days="30">30 days</button>
+              <button class="tab" role="radio" data-days="90">90 days</button>
+            </div>
+          </div>
+        </div>
+        <div class="doc-grid" id="doctorResults" aria-live="polite"></div>
+        <div class="pager" id="doctorPager" hidden>
+          <button class="btn btn--outline" data-page="prev">Previous</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">Next</button>
+        </div>
+      </section>
+
+      <section class="card page reveal" style="margin-top:16px;">
+        <h3 class="h3">Access history</h3>
+        <p class="muted">Every time access is granted or revoked, or a doctor opens your record.</p>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Time</th><th>What happened</th><th>Doctor</th><th>Details</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="logPager" hidden>
+          <button class="btn btn--outline" data-page="prev">Previous</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">Next</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>Made with <span class="footer__heart">♥</span> for better care</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>
