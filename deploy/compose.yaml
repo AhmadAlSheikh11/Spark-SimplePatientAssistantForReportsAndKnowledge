@@ -1,0 +1,18 @@
+# Production setup on the home server. Run from the repo root via deploy/deploy.sh.
+# Secrets live in ~/spark-deploy/.env (never in git); patient data in ~/spark-data.
+services:
+  spark:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: spark
+    restart: unless-stopped
+    env_file: ${HOME}/spark-deploy/.env
+    environment:
+      SPARK_UPLOADS_DIR: /data/uploads
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - "../Health care record:/app:ro"
+      - "${HOME}/spark-data/uploads:/data/uploads"
+    mem_limit: 256m

@@ -25,7 +25,8 @@ BASE_DIR = Path(__file__).resolve().parent
 HTML_DIR = BASE_DIR
 STYLE_DIR = BASE_DIR / "Style"
 IMAGES_DIR = BASE_DIR / "images"
-UPLOADS_DIR = BASE_DIR / "uploads"
+# Patient data lives outside the code in production (set SPARK_UPLOADS_DIR).
+UPLOADS_DIR = Path(os.getenv("SPARK_UPLOADS_DIR", BASE_DIR / "uploads"))
 
 STYLE_DIR.mkdir(exist_ok=True)
 IMAGES_DIR.mkdir(exist_ok=True)

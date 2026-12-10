@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+
+# Patient data (never commit real uploads)
+Health care record/uploads/*
+!Health care record/uploads/.gitkeep
+
+# Local editor/tool settings
+.claude/
