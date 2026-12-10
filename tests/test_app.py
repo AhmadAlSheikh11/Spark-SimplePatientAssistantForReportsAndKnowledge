@@ -85,6 +85,71 @@ def main():
     check("Arabic AI page needs login", anon.get("/med_search_ar").status_code == 302)
     check("record_ar loads when signed in", a.get("/record_ar").status_code == 200)
 
+    # ---- Phase 2 foundation: health, headers, CSRF, audit, sessions, roles, migrations ----
+    import sqlite3
+    import db as dbmod
+    dbfile = Path(os.environ["SPARK_DATA_DIR"]) / "spark.db"
+    sql = sqlite3.connect(dbfile)
+
+    h = anon.get("/healthz").get_json()
+    check("healthz ok + latest schema", h["ok"] and h["schema"] == len(dbmod.MIGRATIONS))
+    hd = anon.get("/").headers
+    check("security headers set", "frame-ancestors 'none'" in hd.get("Content-Security-Policy", "")
+          and hd.get("X-Frame-Options") == "DENY" and hd.get("X-Content-Type-Options") == "nosniff")
+    check("private API responses not cached", a.get("/api/record").headers.get("Cache-Control") == "no-store")
+    r = a.post("/api/record/symptoms", json={"symptoms": "evil"}, headers={"Origin": "https://evil.example"})
+    check("cross-site POST blocked (CSRF)", r.status_code == 403)
+    check("cross-site POST did not change data", a.get("/api/record").get_json()["record"]["symptoms"] == "alice headache")
+    r = a.post("/api/record/symptoms", json={"symptoms": "alice headache"}, headers={"Origin": "http://localhost"})
+    check("same-site POST allowed", r.status_code == 200)
+
+    actions = {row[0] for row in sql.execute("SELECT action FROM audit_log")}
+    check("audit log records sign-ups, logins, failures, files",
+          {"signup", "login", "login_failed", "account_locked", "logout", "file_upload", "file_download"} <= actions)
+    try:
+        sql.execute("UPDATE audit_log SET action = 'x'"); sql.commit(); ok = False
+    except sqlite3.DatabaseError:
+        ok = True
+    try:
+        sql.execute("DELETE FROM audit_log"); sql.commit()
+    except sqlite3.DatabaseError:
+        ok = ok and True
+    else:
+        ok = False
+    check("audit log cannot be edited or deleted", ok)
+
+    sql.execute("UPDATE users SET session_version = session_version + 1 WHERE email = 'alice@x.com'"); sql.commit()
+    check("bumping session_version signs the user out everywhere", a.get("/api/record").status_code == 401)
+
+    c = app.test_client()
+    c.post("/api/auth/signup", json={"name": "Dr C", "email": "c@x.com", "password": "cpassword12"})
+    sql.execute("UPDATE users SET role = 'doctor' WHERE email = 'c@x.com'"); sql.commit()
+    c.post("/api/auth/login", json={"email": "c@x.com", "password": "cpassword12"})
+    check("non-patient role denied patient API (403)", c.get("/api/record").status_code == 403)
+    check("non-patient role sent away from patient page", c.get("/record").status_code == 302 and c.get("/record").location == "/")
+
+    check("migrations are idempotent", dbmod.migrate(dbfile) == len(dbmod.MIGRATIONS))
+    old = Path(tempfile.mkdtemp()) / "old.db"
+    o = sqlite3.connect(old)
+    o.executescript(dbmod.MIGRATIONS[0] + ";")
+    o.execute("INSERT INTO users (patient_id, name, email, password_hash, created_at) VALUES ('12345678','Old','old@x.com','h','2026-01-01')")
+    o.commit(); o.close()
+    dbmod.migrate(old)
+    o = sqlite3.connect(old)
+    row = o.execute("SELECT name, session_version FROM users").fetchone()
+    check("phase-1 database upgrades and keeps its data", row == ("Old", 1) and o.execute("PRAGMA user_version").fetchone()[0] == len(dbmod.MIGRATIONS))
+    o.close()
+
+    # Per-IP limits (last: they block this test IP)
+    for i in range(5):
+        app.test_client().post("/api/auth/signup", json={"name": "S", "email": f"s{i}@x.com", "password": "spassword12"})
+    check("too many sign-ups from one IP -> 429",
+          app.test_client().post("/api/auth/signup", json={"name": "S", "email": "s9@x.com", "password": "spassword12"}).status_code == 429)
+    for i in range(20):
+        anon.post("/api/auth/login", json={"email": f"nobody{i}@x.com", "password": "bad"})
+    check("too many failed logins from one IP -> 429 for any account",
+          app.test_client().post("/api/auth/login", json={"email": "c@x.com", "password": "cpassword12"}).status_code == 429)
+
     for ok, name in results:
         print(("PASS  " if ok else "FAIL  ") + name)
     passed = sum(ok for ok, _ in results)

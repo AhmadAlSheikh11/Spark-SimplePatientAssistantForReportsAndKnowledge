@@ -4,13 +4,15 @@
 # Environment variables (production sets these in ~/spark-deploy/.env and compose):
 #   FLASK_SECRET_KEY      signs the login session cookie (required in production)
 #   SPARK_DATA_DIR        where the database and uploads live (default: ../data)
-#   SPARK_SECURE_COOKIES  "1" to send the session cookie over HTTPS only
+#   SPARK_SECURE_COOKIES  "1" to send the session cookie over HTTPS only (also turns on HSTS)
+#   SPARK_TRUST_PROXY     "1" when running behind Nginx, to read the real client IP
 #   OPENAI_API_KEY        optional, enables real AI answers
 
 import os
 import re
 import secrets
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from functools import wraps
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from flask import (
     session,
     abort,
 )
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
@@ -41,8 +44,11 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "doc", "docx"}
 MAX_CONTENT_LENGTH = 20 * 1024 * 1024  # 20MB
 
-MAX_FAILED_LOGINS = 5
+MAX_FAILED_LOGINS = 5      # per account, then the account is locked
 LOCK_MINUTES = 10
+IP_LOGIN_FAILS = 20        # per IP address within IP_WINDOW_MINUTES
+IP_SIGNUPS = 5             # new accounts per IP address within an hour
+IP_WINDOW_MINUTES = 10
 
 app = Flask(__name__)
 app.config.update(
@@ -55,6 +61,9 @@ app.config.update(
 app.secret_key = os.getenv("FLASK_SECRET_KEY") or "dev-secret-change-me"
 if app.secret_key == "dev-secret-change-me":
     print("WARNING: FLASK_SECRET_KEY is not set; using an insecure development key.")
+if os.getenv("SPARK_TRUST_PROXY") == "1":
+    # Nginx is the only proxy in front of the app: trust exactly one hop.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 db.init_app(app, DATA_DIR / "spark.db")
 
@@ -71,6 +80,7 @@ except Exception:
 
 
 # ---------------- Helpers ----------------
+DUMMY_HASH = generate_password_hash("not-a-real-password")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PLANS = {"free", "plus_monthly", "plus_yearly"}
 
@@ -95,33 +105,127 @@ def generate_patient_id() -> str:
             return pid
 
 
+def client_ip() -> str:
+    return request.remote_addr or ""
+
+
+def audit(action: str, actor_id=None, target_id=None, detail: str | None = None):
+    """Append one line to the audit log (it can never be edited or deleted)."""
+    con = db.get_db()
+    con.execute(
+        "INSERT INTO audit_log (at, actor_id, action, target_id, ip, detail) VALUES (?, ?, ?, ?, ?, ?)",
+        (now_iso(), actor_id, action, target_id, client_ip(), detail),
+    )
+    con.commit()
+
+
+def too_many(action: str, limit: int, minutes: int) -> bool:
+    """True when this IP did `action` at least `limit` times in the last `minutes`."""
+    since = (datetime.now() - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    n = db.get_db().execute(
+        "SELECT COUNT(*) FROM audit_log WHERE ip = ? AND action = ? AND at > ?",
+        (client_ip(), action, since),
+    ).fetchone()[0]
+    return n >= limit
+
+
+def start_session(user):
+    """Fresh session on every sign-in (old session data is dropped)."""
+    session.clear()
+    session.permanent = True
+    session["user_id"] = user["id"]
+    session["sv"] = user["session_version"]
+
+
 def current_user():
     uid = session.get("user_id")
     if not uid:
         return None
-    return db.get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    user = db.get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    # Bumping users.session_version signs the user out on every device.
+    if not user or session.get("sv") != user["session_version"]:
+        session.clear()
+        return None
+    return user
 
 
-def login_required_page(view):
-    """For HTML pages: send visitors who are not signed in to the login page."""
-    @wraps(view)
-    def wrapper(*args, **kwargs):
-        if not current_user():
-            login = "/auth_patient_ar" if request.path.endswith("_ar") else "/auth_patient"
-            return redirect(f"{login}?mode=login&next={request.path}")
-        return view(*args, **kwargs)
-    return wrapper
+def login_url() -> str:
+    login = "/auth_patient_ar" if request.path.endswith("_ar") else "/auth_patient"
+    return f"{login}?mode=login&next={request.path}"
 
 
-def login_required_api(view):
-    """For API endpoints: answer 401 when not signed in."""
-    @wraps(view)
-    def wrapper(*args, **kwargs):
-        user = current_user()
-        if not user:
-            return fail("Please sign in.", 401)
-        return view(user, *args, **kwargs)
-    return wrapper
+def page_user(*roles):
+    """For HTML pages: signed-out visitors go to login; other roles go home."""
+    def deco(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            user = current_user()
+            if not user:
+                return redirect(login_url())
+            if roles and user["role"] not in roles:
+                return redirect("/ar" if request.path.endswith("_ar") else "/")
+            return view(*args, **kwargs)
+        return wrapper
+    return deco
+
+
+def api_user(*roles):
+    """For API endpoints: 401 when signed out, 403 for a role that is not allowed.
+    Everything is denied unless a role is listed here."""
+    def deco(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            user = current_user()
+            if not user:
+                return fail("Please sign in.", 401)
+            if user["role"] not in roles:
+                return fail("You do not have access to this.", 403)
+            return view(user, *args, **kwargs)
+        return wrapper
+    return deco
+
+
+# ---------------- Request guards and security headers ----------------
+CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+
+@app.before_request
+def block_cross_site_writes():
+    """CSRF protection: a browser always sends Origin on POST; it must be this site."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if origin:
+        host = urlsplit(origin).netloc
+        if host != request.host:
+            return fail("Cross-site request blocked.", 403)
+    return None
+
+
+@app.after_request
+def security_headers(resp):
+    h = resp.headers
+    h.setdefault("Content-Security-Policy", CSP)
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "same-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if app.config["SESSION_COOKIE_SECURE"]:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if request.path.startswith(("/api/", "/files/")):
+        h["Cache-Control"] = "no-store"  # never cache private data
+    return resp
 
 
 def public_user(user) -> dict:
@@ -206,22 +310,22 @@ def auth_institution_ar():
     return page("auth_institution_ar.html")
 
 @app.get("/record")
-@login_required_page
+@page_user("patient")
 def record_en():
     return page("record.html")
 
 @app.get("/record_ar")
-@login_required_page
+@page_user("patient")
 def record_ar():
     return page("record_ar.html")
 
 @app.get("/med_search")
-@login_required_page
+@page_user("patient")
 def med_search():
     return page("med_search.html")
 
 @app.get("/med_search_ar")
-@login_required_page
+@page_user("patient")
 def med_search_ar():
     return page("med_search_ar.html")
 
@@ -255,6 +359,7 @@ def get_file(file_id):
     ).fetchone()
     if not f:
         abort(404)
+    audit("file_download", user["id"], user["id"], f["original"])
     return send_from_directory(
         UPLOADS_DIR / user["patient_id"] / "files",
         f["stored_name"],
@@ -265,6 +370,8 @@ def get_file(file_id):
 # ---------------- API: Accounts ----------------
 @app.post("/api/auth/signup")
 def api_signup():
+    if too_many("signup", IP_SIGNUPS, 60):
+        return fail("Too many new accounts from this network. Try again later.", 429)
     p = request.get_json(silent=True) or {}
     name = (p.get("name") or "").strip()
     email = (p.get("email") or "").strip().lower()
@@ -289,14 +396,16 @@ def api_signup():
     )
     con.commit()
 
-    session.clear()
-    session.permanent = True
-    session["user_id"] = cur.lastrowid
-    return jsonify({"ok": True, "user": public_user(current_user())})
+    user = con.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+    audit("signup", user["id"], user["id"])
+    start_session(user)
+    return jsonify({"ok": True, "user": public_user(user)})
 
 
 @app.post("/api/auth/login")
 def api_login():
+    if too_many("login_failed", IP_LOGIN_FAILS, IP_WINDOW_MINUTES):
+        return fail(f"Too many failed attempts. Try again in {LOCK_MINUTES} minutes.", 429)
     p = request.get_json(silent=True) or {}
     email = (p.get("email") or "").strip().lower()
     password = p.get("password") or ""
@@ -305,6 +414,8 @@ def api_login():
     user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     generic_error = "Wrong email or password."
     if not user:
+        check_password_hash(DUMMY_HASH, password)  # same timing as a real account
+        audit("login_failed", detail="unknown email")
         return fail(generic_error, 401)
 
     if user["locked_until"] and user["locked_until"] > now_iso():
@@ -318,19 +429,24 @@ def api_login():
             failed = 0
         con.execute("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?", (failed, locked, user["id"]))
         con.commit()
+        audit("login_failed", None, user["id"])
+        if locked:
+            audit("account_locked", None, user["id"])
         return fail(generic_error, 401)
 
     con.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user["id"],))
     con.commit()
 
-    session.clear()
-    session.permanent = True
-    session["user_id"] = user["id"]
+    audit("login", user["id"], user["id"])
+    start_session(user)
     return jsonify({"ok": True, "user": public_user(user)})
 
 
 @app.post("/api/auth/logout")
 def api_logout():
+    user = current_user()
+    if user:
+        audit("logout", user["id"], user["id"])
     session.clear()
     return jsonify({"ok": True})
 
@@ -343,13 +459,13 @@ def api_me():
 
 # ---------------- API: Record (always the signed-in user's own) ----------------
 @app.get("/api/record")
-@login_required_api
+@api_user("patient")
 def api_get_record(user):
     return jsonify({"ok": True, "record": record_payload(user)})
 
 
 @app.post("/api/record/symptoms")
-@login_required_api
+@api_user("patient")
 def api_save_symptoms(user):
     payload = request.get_json(silent=True) or {}
     symptoms = (payload.get("symptoms") or "").strip()
@@ -358,7 +474,7 @@ def api_save_symptoms(user):
 
 
 @app.post("/api/record/upload")
-@login_required_api
+@api_user("patient")
 def api_upload(user):
     files = request.files.getlist("files")
     if not files:
@@ -388,6 +504,7 @@ def api_upload(user):
             (user["id"], original, stored_name, path.stat().st_size, f.mimetype or "", now_iso()),
         )
     con.commit()
+    audit("file_upload", user["id"], user["id"], f"{len(files)} file(s)")
 
     if symptoms:
         save_symptoms(user, symptoms)
@@ -466,7 +583,7 @@ def fallback_answer(q: str, ctx: str, lang: str = "en") -> str:
 
 
 @app.post("/api/ask")
-@login_required_api
+@api_user("patient")
 def api_ask(user):
     payload = request.get_json(silent=True) or {}
     message = (payload.get("message") or "").strip()
@@ -504,6 +621,18 @@ def api_ask(user):
         return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang)})
 
 
+# ---------------- Health check (used by deploy.sh and monitoring) ----------------
+@app.get("/healthz")
+def healthz():
+    try:
+        db.get_db().execute("SELECT 1").fetchone()
+        version = db.schema_version()
+    except Exception:
+        app.logger.exception("Health check failed")
+        return jsonify({"ok": False, "db": "error"}), 503
+    return jsonify({"ok": True, "db": "ok", "schema": version})
+
+
 # ---------------- Errors ----------------
 @app.errorhandler(413)
 def too_large(e):
@@ -513,7 +642,7 @@ def too_large(e):
 def unauthorized(e):
     if request.path.startswith("/api/"):
         return fail("Please sign in.", 401)
-    return redirect("/auth_patient?mode=login")
+    return redirect(login_url())
 
 @app.errorhandler(404)
 def not_found(e):

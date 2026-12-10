@@ -1,53 +1,118 @@
-# db.py: SQLite storage for SPARK (accounts, records, uploaded file metadata).
+# db.py: SQLite storage for SPARK, with numbered migrations.
+#
+# Each migration runs once, inside a transaction, in order. The database
+# remembers the last one applied in PRAGMA user_version. To change the schema,
+# append a new entry to MIGRATIONS; never edit one that has been deployed.
 import sqlite3
 from pathlib import Path
 
 from flask import g
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    patient_id     TEXT NOT NULL UNIQUE,          -- 8-digit ID shown to the user
-    name           TEXT NOT NULL,
-    email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash  TEXT NOT NULL,
-    plan           TEXT NOT NULL DEFAULT 'free',
-    role           TEXT NOT NULL DEFAULT 'patient',
-    failed_logins  INTEGER NOT NULL DEFAULT 0,
-    locked_until   TEXT,
-    created_at     TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS records (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    symptoms    TEXT NOT NULL DEFAULT '',
-    updated_at  TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS files (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    original     TEXT NOT NULL,
-    stored_name  TEXT NOT NULL,
-    size         INTEGER NOT NULL,
-    mime         TEXT NOT NULL DEFAULT '',
-    created_at   TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_files_user ON files(user_id);
-"""
+MIGRATIONS = [
+    # 1: accounts, records, uploaded files (phase 1)
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id     TEXT NOT NULL UNIQUE,          -- 8-digit ID shown to the user
+        name           TEXT NOT NULL,
+        email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        password_hash  TEXT NOT NULL,
+        plan           TEXT NOT NULL DEFAULT 'free',
+        role           TEXT NOT NULL DEFAULT 'patient',
+        failed_logins  INTEGER NOT NULL DEFAULT 0,
+        locked_until   TEXT,
+        created_at     TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS records (
+        user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        symptoms    TEXT NOT NULL DEFAULT '',
+        updated_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS files (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        original     TEXT NOT NULL,
+        stored_name  TEXT NOT NULL,
+        size         INTEGER NOT NULL,
+        mime         TEXT NOT NULL DEFAULT '',
+        created_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_files_user ON files(user_id)
+    """,
+    # 2: audit log (append-only), session versions, role index (phase 2 foundation)
+    """
+    CREATE TABLE audit_log (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        at          TEXT NOT NULL,
+        actor_id    INTEGER,                 -- who did it (NULL = anonymous)
+        action      TEXT NOT NULL,           -- e.g. login, login_failed, file_download
+        target_id   INTEGER,                 -- whose data it touched
+        ip          TEXT,
+        detail      TEXT
+    );
+    CREATE INDEX idx_audit_actor ON audit_log(actor_id, at);
+    CREATE INDEX idx_audit_target ON audit_log(target_id, at);
+    CREATE INDEX idx_audit_ip_action ON audit_log(ip, action, at);
+    CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_log
+        BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+    CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_log
+        BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+    ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;
+    CREATE INDEX idx_users_role ON users(role)
+    """,
+]
 
 _db_path: Path | None = None
 
 
+def _statements(sql: str):
+    """Split a migration into statements, keeping trigger bodies whole."""
+    out, buf = [], []
+    for line in sql.strip().splitlines():
+        buf.append(line)
+        joined = "\n".join(buf).strip()
+        if joined.endswith(";") and sqlite3.complete_statement(joined):
+            out.append(joined)
+            buf = []
+    rest = "\n".join(buf).strip()
+    if rest:
+        out.append(rest)
+    return out
+
+
+def migrate(db_path: Path) -> int:
+    """Apply pending migrations. Safe to call from several workers at once."""
+    con = sqlite3.connect(db_path, timeout=30, isolation_level=None)
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        while True:
+            con.execute("BEGIN IMMEDIATE")  # one writer at a time
+            version = con.execute("PRAGMA user_version").fetchone()[0]
+            if version >= len(MIGRATIONS):
+                con.execute("COMMIT")
+                return version
+            try:
+                for stmt in _statements(MIGRATIONS[version]):
+                    con.execute(stmt)
+                con.execute(f"PRAGMA user_version = {version + 1}")
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+    finally:
+        con.close()
+
+
+def schema_version() -> int:
+    return get_db().execute("PRAGMA user_version").fetchone()[0]
+
+
 def init_app(app, db_path: Path):
-    """Create the database file and tables, and close connections after each request."""
+    """Create/upgrade the database, and close connections after each request."""
     global _db_path
     _db_path = db_path
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db_path)
-    con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(SCHEMA)
-    con.close()
+    migrate(db_path)
     app.teardown_appcontext(_close)
 
 
