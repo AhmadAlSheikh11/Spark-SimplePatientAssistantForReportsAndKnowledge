@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • لوحة المؤسسة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">لوحة المؤسسة</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" href="#" data-action="logout">تسجيل الخروج</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">لوحة المؤسسة <span id="instName"></span></h2>
+        <p class="muted">حالة مؤسستك وفريق أطبائها. <span class="tiny">رقم الحساب:</span> <span class="id" id="instId">—</span></p>
+      </div>
+
+      <section class="card page verify" id="instStatus" data-state="loading" aria-live="polite">
+        <div class="verify__orb" aria-hidden="true"><span></span><span></span><span></span>
+          <div class="verify__icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </div>
+        <div class="verify__text">
+          <h3 class="h3" id="statusTitle">جاري التحميل...</h3>
+          <p class="muted" id="statusText"></p>
+          <div class="note verify__reason" id="statusReason" hidden></div>
+        </div>
+      </section>
+
+      <section class="card page reveal" id="teamCard" style="margin-top:16px;" hidden>
+        <h3 class="h3">فريق الأطباء <span class="pill" id="teamCount">0</span></h3>
+        <p class="muted">ادعُ طبيباً موثّقاً برقم حسابه (يجده في لوحة الطبيب). ينضم بعد موافقته.</p>
+        <form class="finder" id="inviteForm" novalidate>
+          <input class="input" id="inviteId" dir="ltr" inputmode="numeric" maxlength="8" placeholder="رقم حساب الطبيب (8 أرقام)" autocomplete="off">
+          <button class="btn btn--primary" type="submit" id="inviteBtn">إرسال دعوة</button>
+        </form>
+        <div class="status" id="inviteStatus" aria-live="polite"></div>
+        <div class="doc-grid" id="teamList" aria-live="polite" style="margin-top:12px;"></div>
+        <div class="note" style="margin-top:12px;"><span class="note__spark"></span>المؤسسة لا ترى سجلات المرضى. الانضمام للفريق لا يعطي الطبيب أي صلاحية إضافية.</div>
+      </section>
+
+      <section class="card sub reveal" style="margin-top:16px;">
+        <h3 class="h3">بيانات المؤسسة</h3>
+        <dl class="kv" id="instDetails"></dl>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

@@ -29,7 +29,7 @@
     <div class="container">
       <div class="section__head">
         <h2 class="h2" id="title">المؤسسة • إنشاء حساب</h2>
-        <p class="muted" id="subtitle">حساب لمستشفى أو عيادة.</p>
+        <p class="muted" id="subtitle">حساب لمستشفى أو عيادة أو مختبر أو مركز طبي.</p>
       </div>
 
       <div class="grid2">
@@ -41,22 +41,44 @@
 
           <div class="divider"></div>
 
-          <form id="instForm" class="stack">
-            <label class="tiny muted">اسم المؤسسة</label>
-            <input class="input" id="iName" placeholder="اسم المستشفى / العيادة" required>
+          <form id="instForm" class="stack" novalidate>
+            <label class="tiny muted" for="iName" data-signup-only>اسم المؤسسة</label>
+            <input class="input" id="iName" placeholder="مستشفى / عيادة ..." required data-signup-only>
 
-            <label class="tiny muted">البريد الإلكتروني</label>
-            <input class="input" id="iEmail" type="email" dir="ltr" placeholder="admin@hospital.com" autocomplete="email" required>
+            <label class="tiny muted" for="iKind" data-signup-only>نوع المؤسسة</label>
+            <select class="input" id="iKind" data-signup-only><option value="hospital">مستشفى</option><option value="clinic">عيادة</option><option value="lab">مختبر</option><option value="center">مركز طبي</option></select>
 
-            <label class="tiny muted">الموقع</label>
-            <input class="input" id="iLoc" placeholder="المدينة / العنوان (اختياري)">
+            <label class="tiny muted" for="iLoc" data-signup-only>المدينة / العنوان</label>
+            <input class="input" id="iLoc" placeholder="الخليل، فلسطين" required data-signup-only>
 
-            <label class="tiny muted">كلمة السر</label>
-            <input class="input" id="iPass" type="password" dir="ltr" placeholder="8 أحرف على الأقل" autocomplete="new-password" required>
+            <label class="tiny muted" for="iReg" data-signup-only>رقم التسجيل / الترخيص</label>
+            <input class="input" id="iReg" placeholder="رقم ترخيص المنشأة" required data-signup-only>
+
+            <label class="tiny muted" for="iPhone" data-signup-only>هاتف المؤسسة</label>
+            <input class="input" id="iPhone" placeholder="+970 2 xxx xxxx" dir="ltr" inputmode="tel" required data-signup-only>
+
+            <div class="divider" data-signup-only></div>
+
+            <label class="tiny muted" for="iContact" data-signup-only>اسم المسؤول عن الحساب</label>
+            <input class="input" id="iContact" placeholder="الاسم الكامل" autocomplete="name" required data-signup-only>
+
+            <label class="tiny muted" for="iEmail">البريد الإلكتروني</label>
+            <input class="input" id="iEmail" placeholder="admin@hospital.com" type="email" dir="ltr" autocomplete="email" required>
+
+            <label class="tiny muted" for="iPass">كلمة السر</label>
+            <input class="input" id="iPass" placeholder="8 أحرف على الأقل" type="password" dir="ltr" autocomplete="new-password" required>
+
+            <label class="tiny muted" for="iPass2" data-signup-only>تأكيد كلمة السر</label>
+            <input class="input" id="iPass2" placeholder="أعد كتابة كلمة السر" type="password" dir="ltr" autocomplete="new-password" required data-signup-only>
+
+            <label class="checkline" data-signup-only>
+              <input type="checkbox" id="iAgree">
+              <span class="muted">أؤكد أن المعلومات صحيحة وأنني مخوّل بتمثيل هذه المؤسسة.</span>
+            </label>
 
             <div class="row">
-              <button class="btn btn--primary" type="submit" id="submitBtn">إنشاء الحساب</button>
-              <a class="btn btn--outline" href="/auth_institution_ar?mode=login">تسجيل الدخول بدلاً من ذلك</a>
+              <button class="btn btn--primary" type="submit" id="submitBtn">إرسال للمراجعة</button>
+              <a class="btn btn--outline" id="swapMode" href="/auth_institution_ar?mode=login">عندي حساب بالفعل</a>
             </div>
 
             <div class="status" id="status" aria-live="polite"></div>
@@ -64,12 +86,14 @@
         </section>
 
         <aside class="card sub">
-          <h3 class="h3">ميزات المؤسسات</h3>
-          <p class="muted">إدارة الطاقم الطبي والخدمات من مكان واحد.</p>
-          <div class="note">
-            <span class="note__spark"></span>
-            قريباً: لوحة تحكم للإدارة وصلاحيات حسب الدور (طبيب، موظف استقبال، مدير).
-          </div>
+          <h3 class="h3">ماذا تحصل المؤسسة؟</h3>
+          <p class="muted">بعد موافقة إدارة SPARK، تدعو أطباءك الموثّقين إلى فريقك، ويظهر اسم مؤسستك تحت أسمائهم للمرضى.</p>
+          <ol class="steps">
+            <li><span class="steps__n">✓</span>فريق أطباء موثّقين تحت اسم مؤسستك</li>
+            <li><span class="steps__n">✓</span>الطبيب ينضم بموافقته فقط</li>
+            <li><span class="steps__n">✓</span>كل عملية مسجّلة ومراقَبة</li>
+          </ol>
+          <div class="note"><span class="note__spark"></span>المؤسسة لا ترى سجلات المرضى. كل مريض يختار أطباءه بنفسه.</div>
         </aside>
       </div>
     </div>

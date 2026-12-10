@@ -73,6 +73,8 @@ import sharing  # noqa: E402
 app.register_blueprint(sharing.bp)
 import care  # noqa: E402
 app.register_blueprint(care.bp)
+import institutions  # noqa: E402
+app.register_blueprint(institutions.bp)
 
 
 # ---------------- Optional OpenAI ----------------

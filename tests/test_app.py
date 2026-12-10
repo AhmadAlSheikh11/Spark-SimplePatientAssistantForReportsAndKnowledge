@@ -297,6 +297,61 @@ def main():
           and d.get(f"/api/doctor/patients/{alice_acct}").status_code == 404)
     check("admin cannot open patient files", ad.get(f"/files/{fid}").status_code == 404)
 
+    # ---- Phase 2, step 5: institutions ----
+    ad.post(f"/api/admin/doctors/{dana_id}/decision", json={"decision": "approve"})
+    dana_acct = sql.execute("SELECT patient_id FROM users WHERE id = ?", (dana_id,)).fetchone()[0]
+    ins = app.test_client()
+    good_i = {"name": "Hebron Clinic", "kind": "clinic", "location": "Hebron", "registration": "REG-1",
+              "phone": "+970 2 222 3333", "contact": "Manager M", "email": "inst@x.com", "password": "instpass123", "agree": True}
+    badi = lambda **kw: ins.post("/api/institution/signup", json={**good_i, **kw}).status_code
+    check("institution signup: kind must be valid", badi(kind="castle") == 400)
+    check("institution signup: registration required", badi(registration="") == 400)
+    check("institution signup: must confirm", badi(agree=False) == 400)
+    r = ins.post("/api/institution/signup", json=good_i)
+    check("institution signup works, lands on /institution", r.status_code == 200 and r.get_json()["user"]["home"] == "/institution")
+    check("institution starts pending", ins.get("/api/institution/me").get_json()["institution"]["status"] == "pending")
+    check("institution pages load", ins.get("/institution").status_code == 200 and ins.get("/institution_ar").status_code == 200)
+    check("pending institution cannot invite", ins.post("/api/institution/members", json={"account_id": dana_acct}).status_code == 403)
+    check("institution cannot read patient data", ins.get("/api/record").status_code == 403
+          and ins.get(f"/api/doctor/patients/{alice_acct}").status_code == 403 and ins.get(f"/files/{fid}").status_code == 404)
+    check("institution cannot use admin API", ins.get("/api/admin/institutions").status_code == 403)
+    check("patient cannot use institution API", pa.get("/api/institution/me").status_code == 403)
+    il = ad.get("/api/admin/institutions?status=pending").get_json()
+    check("admin sees pending institution", il["total"] == 1 and il["items"][0]["email"] == "inst@x.com")
+    iid = il["items"][0]["id"]
+    check("institution reject needs reason", ad.post(f"/api/admin/institutions/{iid}/decision", json={"decision": "reject"}).status_code == 400)
+    check("institution approve works", ad.post(f"/api/admin/institutions/{iid}/decision", json={"decision": "approve"}).status_code == 200)
+    check("invite unknown / patient account -> 404", ins.post("/api/institution/members", json={"account_id": "00000000"}).status_code == 404
+          and ins.post("/api/institution/members", json={"account_id": alice_acct}).status_code == 404)
+    check("invite verified doctor works", ins.post("/api/institution/members", json={"account_id": dana_acct}).status_code == 200)
+    check("duplicate invite rejected", ins.post("/api/institution/members", json={"account_id": dana_acct}).status_code == 409)
+    check("cross-site invite blocked", ins.post("/api/institution/members", json={"account_id": dana_acct},
+                                                headers={"Origin": "https://evil.example"}).status_code == 403)
+    inv = d.get("/api/doctor/institutions").get_json()["items"]
+    check("doctor sees the invitation", len(inv) == 1 and inv[0]["status"] == "invited" and inv[0]["name"] == "Hebron Clinic")
+    check("invited doctor not yet shown under the institution", pa.get("/api/patient/doctors").get_json()["items"][0]["institutions"] == [])
+    check("doctor cannot leave before joining", d.post(f"/api/doctor/institutions/{iid}/leave").status_code == 404)
+    check("doctor accepts", d.post(f"/api/doctor/institutions/{iid}/accept").status_code == 200)
+    check("patients see the doctor's institution", pa.get("/api/patient/doctors").get_json()["items"][0]["institutions"] == ["Hebron Clinic"])
+    mem = ins.get("/api/institution/members").get_json()["items"]
+    check("institution sees active member (no contact details)", mem[0]["status"] == "active" and "email" not in mem[0] and "phone" not in mem[0])
+    check("team gives no patient access", ins.get(f"/api/doctor/patients/{alice_acct}").status_code == 403)
+    check("another doctor cannot answer this invitation", c.post(f"/api/doctor/institutions/{iid}/accept").status_code in (403, 404))
+    check("doctor leaves", d.post(f"/api/doctor/institutions/{iid}/leave").status_code == 200
+          and ins.get("/api/institution/members").get_json()["items"] == [])
+    ins.post("/api/institution/members", json={"account_id": dana_acct})
+    check("institution removes an invitation", ins.post(f"/api/institution/members/{dana_id}/remove").status_code == 200
+          and d.get("/api/doctor/institutions").get_json()["items"] == [])
+    ins.post("/api/institution/members", json={"account_id": dana_acct}); d.post(f"/api/doctor/institutions/{iid}/accept")
+    ad.post(f"/api/admin/institutions/{iid}/decision", json={"decision": "reject", "reason": "test"})
+    check("rejected institution: hidden from patients, cannot invite",
+          pa.get("/api/patient/doctors").get_json()["items"][0]["institutions"] == []
+          and ins.post("/api/institution/members", json={"account_id": dana_acct}).status_code == 403)
+    acts = {row[0] for row in sql.execute("SELECT action FROM audit_log")}
+    check("institution actions audited", {"institution_approved", "institution_rejected", "member_invited", "member_joined",
+                                          "member_left", "member_removed"} <= acts)
+    check("admin summary counts institutions", "institutions" in ad.get("/api/admin/summary").get_json())
+
     # Per-IP limits (last: they block this test IP)
     for i in range(5):
         app.test_client().post("/api/auth/signup", json={"name": "S", "email": f"s{i}@x.com", "password": "spassword12"})

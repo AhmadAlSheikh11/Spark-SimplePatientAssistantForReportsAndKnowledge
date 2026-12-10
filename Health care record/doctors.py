@@ -144,7 +144,8 @@ def admin_summary(user):
     con = db.get_db()
     roles = dict(con.execute("SELECT role, COUNT(*) FROM users GROUP BY role").fetchall())
     doctors = dict(con.execute("SELECT status, COUNT(*) FROM doctor_profiles GROUP BY status").fetchall())
-    return jsonify({"ok": True, "users": roles, "doctors": doctors})
+    insts = dict(con.execute("SELECT status, COUNT(*) FROM institutions GROUP BY status").fetchall())
+    return jsonify({"ok": True, "users": roles, "doctors": doctors, "institutions": insts})
 
 
 @bp.get("/api/admin/doctors")

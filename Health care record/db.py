@@ -110,6 +110,37 @@ MIGRATIONS = [
     CREATE TRIGGER notes_no_update BEFORE UPDATE ON doctor_notes
         BEGIN SELECT RAISE(ABORT, 'doctor_notes are permanent'); END
     """,
+    # 6: institutions and their doctors (phase 2, step 5). A doctor joins only
+    # by accepting an invitation; membership rows keep their history.
+    """
+    CREATE TABLE institutions (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id       INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+        name           TEXT NOT NULL,
+        kind           TEXT NOT NULL CHECK (kind IN ('hospital', 'clinic', 'lab', 'center')),
+        location       TEXT NOT NULL,
+        phone          TEXT NOT NULL,
+        registration   TEXT NOT NULL,
+        status         TEXT NOT NULL DEFAULT 'pending'
+                       CHECK (status IN ('pending', 'approved', 'rejected')),
+        reject_reason  TEXT NOT NULL DEFAULT '',
+        submitted_at   TEXT NOT NULL,
+        reviewed_by    INTEGER REFERENCES users(id),
+        reviewed_at    TEXT
+    );
+    CREATE INDEX idx_inst_status ON institutions(status, submitted_at);
+    CREATE TABLE institution_members (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        institution_id  INTEGER NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+        doctor_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status          TEXT NOT NULL CHECK (status IN ('invited', 'active', 'declined', 'removed')),
+        invited_at      TEXT NOT NULL,
+        responded_at    TEXT
+    );
+    CREATE UNIQUE INDEX idx_members_open ON institution_members(institution_id, doctor_id)
+        WHERE status IN ('invited', 'active');
+    CREATE INDEX idx_members_doctor ON institution_members(doctor_id, status)
+    """,
 ]
 
 _db_path: Path | None = None

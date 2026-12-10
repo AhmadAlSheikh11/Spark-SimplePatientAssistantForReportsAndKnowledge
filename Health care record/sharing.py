@@ -83,7 +83,9 @@ def list_doctors(user):
         f"ORDER BY u.name COLLATE NOCASE, u.id LIMIT ? OFFSET ?",
         args + [PAGE_SIZE, (pg - 1) * PAGE_SIZE],
     ).fetchall()
-    return jsonify({"ok": True, "items": [doctor_card(r) for r in rows], "page": pg,
+    from institutions import doctor_institutions
+    items = [{**doctor_card(r), "institutions": doctor_institutions(r["id"])} for r in rows]
+    return jsonify({"ok": True, "items": items, "page": pg,
                     "pages": max(1, -(-total // PAGE_SIZE)), "total": total})
 
 

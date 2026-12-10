@@ -17,9 +17,9 @@ DUMMY_HASH = generate_password_hash("not-a-real-password")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # Where each role lands after signing in (English path; Arabic adds "_ar").
-ROLE_HOME = {"patient": "/record", "doctor": "/doctor", "admin": "/admin"}
+ROLE_HOME = {"patient": "/record", "doctor": "/doctor", "admin": "/admin", "institution": "/institution"}
 # Which login page to send a signed-out visitor to, by page.
-LOGIN_PAGE = {"/doctor": "/auth_doctor"}
+LOGIN_PAGE = {"/doctor": "/auth_doctor", "/institution": "/auth_institution"}
 
 
 def now_iso():

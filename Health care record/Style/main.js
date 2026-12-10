@@ -59,7 +59,8 @@
     }
     const r = await fetch(url, opts);
     if (r.status === 401 && !url.startsWith("/api/auth/")) {
-      const login = location.pathname.startsWith("/doctor") ? "/auth_doctor" : "/auth_patient";
+      const login = location.pathname.startsWith("/doctor") ? "/auth_doctor"
+        : location.pathname.startsWith("/institution") ? "/auth_institution" : "/auth_patient";
       window.location.href = `${login}${isAR ? "_ar" : ""}?mode=login&next=${encodeURIComponent(location.pathname)}`;
       throw new Error(isAR ? "يرجى تسجيل الدخول." : "Please sign in.");
     }
@@ -96,6 +97,11 @@
     "Write the note first.": "اكتب الملاحظة أولاً.",
     "Note is too long (max 2000 characters).": "الملاحظة طويلة جداً (2000 حرف كحد أقصى).",
     "Your account is not verified yet.": "حسابك لم يُوثّق بعد.",
+    "Your institution is not approved yet.": "لم تتم الموافقة على مؤسستك بعد.",
+    "No verified doctor has this account ID.": "لا يوجد طبيب موثّق بهذا الرقم.",
+    "This doctor is already invited or on your team.": "هذا الطبيب مدعو بالفعل أو ضمن فريقك.",
+    "Too many invitations today. Try again tomorrow.": "دعوات كثيرة اليوم. حاول غداً.",
+    "Institution not found.": "المؤسسة غير موجودة.",
   };
   function translateError(msg) {
     if (!isAR || !msg) return msg;
@@ -135,6 +141,22 @@
       item.append(el("div", "tl__meta", `${who} — ${n.created_at.replace("T", " ")}`), el("div", "tl__text", n.text));
       return item;
     }));
+  }
+
+  // Small celebration: dots fly out from an element (skipped for reduced motion).
+  function burstAt(node) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !node) return;
+    const r = node.getBoundingClientRect();
+    const colors = ["#2E6BFF", "#18BFA7", "#FFB020"];
+    for (let i = 0; i < 14; i++) {
+      const b = el("span", "burst");
+      const a = (Math.PI * 2 * i) / 14;
+      b.style.left = `${r.left + r.width / 2}px`; b.style.top = `${r.top + r.height / 2}px`;
+      b.style.background = colors[i % 3];
+      b.style.setProperty("--dx", `${Math.cos(a) * 60}px`); b.style.setProperty("--dy", `${Math.sin(a) * 60}px`);
+      document.body.append(b);
+      setTimeout(() => b.remove(), 850);
+    }
   }
 
   function shakeInputs(form) {
@@ -398,7 +420,7 @@
   // ---------------- Language switch (EN <-> AR counterpart of this page) ----------------
   (function langSwitch() {
     const pairs = { "/": "/ar" };
-    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution", "doctor", "admin", "sharing"]
+    ["record", "med_search", "pain_3d", "auth_patient", "auth_doctor", "auth_institution", "doctor", "admin", "sharing", "institution"]
       .forEach((p) => { pairs[`/${p}`] = `/${p}_ar`; });
     const toAR = pairs[location.pathname];
     const toEN = Object.keys(pairs).find((k) => pairs[k] === location.pathname);
@@ -422,8 +444,8 @@
     api("/api/auth/me").then((data) => {
       if (data.user) {
         const names = isAR
-          ? { patient: "سجلي الطبي", doctor: "لوحة الطبيب", admin: "لوحة الإدارة" }
-          : { patient: "My record", doctor: "Doctor dashboard", admin: "Admin panel" };
+          ? { patient: "سجلي الطبي", doctor: "لوحة الطبيب", admin: "لوحة الإدارة", institution: "لوحة المؤسسة" }
+          : { patient: "My record", doctor: "Doctor dashboard", admin: "Admin panel", institution: "Institution dashboard" };
         chip.textContent = names[data.user.role] || (isAR ? "حسابي" : "My account");
         chip.href = roleHome(data.user);
       }
@@ -496,16 +518,152 @@
     });
   })();
 
-  // ---------------- Institution form (accounts arrive in a later step) ----------------
-  (function comingSoonForms() {
+  // ---------------- Institution sign up / sign in ----------------
+  (function institutionAuth() {
     const form = document.getElementById("instForm");
     if (!form) return;
-    form.addEventListener("submit", (e) => {
+    const L = isAR ? {
+      docTitle: "SPARK • دخول المؤسسة", title: "المؤسسة • تسجيل الدخول", subtitle: "ادخل إلى لوحة المؤسسة.",
+      submit: "تسجيل الدخول", swap: "إنشاء حساب مؤسسة", pass: "كلمة السر", base: "/auth_institution_ar",
+      signingIn: "جاري تسجيل الدخول...", sending: "جاري إرسال الطلب...", ok: "تم! جاري التحويل...",
+    } : {
+      docTitle: "SPARK • Institution Sign In", title: "Institution • Sign In", subtitle: "Open your institution dashboard.",
+      submit: "Sign In", swap: "Create an institution account", pass: "Your password", base: "/auth_institution",
+      signingIn: "Signing in...", sending: "Sending your application...", ok: "Done! Redirecting...",
+    };
+    const isLogin = qs("mode") === "login";
+    const next = safePath(qs("next"));
+    const statusEl = document.getElementById("status");
+    const val = (id) => (document.getElementById(id)?.value || "").trim();
+    if (isLogin) {
+      document.title = L.docTitle;
+      document.getElementById("title").textContent = L.title;
+      document.getElementById("subtitle").textContent = L.subtitle;
+      form.querySelectorAll("[data-signup-only]").forEach((x) => { x.hidden = true; });
+      const pass = document.getElementById("iPass");
+      pass.autocomplete = "current-password"; pass.placeholder = L.pass;
+      document.getElementById("submitBtn").textContent = L.submit;
+      const swap = document.getElementById("swapMode");
+      swap.textContent = L.swap; swap.href = L.base;
+    }
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      flash(form.querySelector(".status"),
-        isAR ? "شكراً! حسابات المؤسسات قيد التطوير وستتوفر قريباً."
-             : "Thanks! Institution accounts are being built and will open soon.", "ok");
+      const submit = document.getElementById("submitBtn");
+      try {
+        let data;
+        if (isLogin) {
+          submit.classList.add("is-loading"); flash(statusEl, L.signingIn);
+          data = await api("/api/auth/login", { email: val("iEmail"), password: document.getElementById("iPass").value });
+        } else {
+          if (document.getElementById("iPass").value !== document.getElementById("iPass2").value) {
+            throw new Error(translateError("Passwords do not match."));
+          }
+          submit.classList.add("is-loading"); flash(statusEl, L.sending);
+          data = await api("/api/institution/signup", {
+            name: val("iName"), kind: val("iKind"), location: val("iLoc"), registration: val("iReg"), phone: val("iPhone"),
+            contact: val("iContact"), email: val("iEmail"), password: document.getElementById("iPass").value,
+            agree: document.getElementById("iAgree").checked,
+          });
+        }
+        flash(statusEl, L.ok, "ok");
+        window.location.href = next || roleHome(data.user);
+      } catch (err) {
+        submit.classList.remove("is-loading");
+        flash(statusEl, String(err.message || err), "error");
+        shakeInputs(form);
+      }
     });
+  })();
+
+  // ---------------- Institution dashboard: status + doctor team ----------------
+  (function institutionHome() {
+    const card = document.getElementById("instStatus");
+    if (!card) return;
+    const S = isAR ? {
+      pending: ["طلبكم قيد المراجعة", "فريق SPARK يراجع بيانات المؤسسة ورقم التسجيل. ستظهر النتيجة هنا."],
+      approved: ["تمت الموافقة على المؤسسة ✓", "يمكنكم الآن دعوة الأطباء الموثّقين إلى فريقكم."],
+      rejected: ["لم تتم الموافقة على الطلب", "يمكنكم التواصل مع إدارة SPARK لتصحيح البيانات."],
+      reason: "السبب: ", invited: "مدعو", active: "في الفريق", remove: "إزالة", confirm: "تأكيد الإزالة",
+      sent: "تم إرسال الدعوة.", removed: "تمت الإزالة.", empty: "لا يوجد أطباء في الفريق بعد.",
+      kinds: { hospital: "مستشفى", clinic: "عيادة", lab: "مختبر", center: "مركز طبي" },
+      keys: { name: "الاسم", kind: "النوع", location: "الموقع", registration: "رقم التسجيل", phone: "الهاتف", submitted_at: "تاريخ الطلب" },
+    } : {
+      pending: ["Your application is under review", "The SPARK team is checking your institution and registration number. The result will appear here."],
+      approved: ["Your institution is approved ✓", "You can now invite verified doctors to your team."],
+      rejected: ["Your application was not approved", "You can contact the SPARK team to correct your details."],
+      reason: "Reason: ", invited: "Invited", active: "On the team", remove: "Remove", confirm: "Confirm remove",
+      sent: "Invitation sent.", removed: "Removed.", empty: "No doctors on your team yet.",
+      kinds: { hospital: "Hospital", clinic: "Clinic", lab: "Laboratory", center: "Medical center" },
+      keys: { name: "Name", kind: "Type", location: "Location", registration: "Registration", phone: "Phone", submitted_at: "Applied on" },
+    };
+    const list = document.getElementById("teamList");
+    list.dataset.empty = S.empty;
+
+    async function loadTeam() {
+      const { items } = await api("/api/institution/members");
+      document.getElementById("teamCount").textContent = items.filter((m) => m.status === "active").length;
+      list.replaceChildren(...items.map((m, i) => {
+        const tile = el("article", "doc-tile");
+        tile.style.setProperty("--i", i);
+        const top = el("div", "doc-tile__top");
+        const who = el("div");
+        who.append(el("div", "doc__name", m.name), el("span", "tiny muted", `${m.account_id} • ${m.specialty}`));
+        top.append(el("div", "avatar", (m.name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()), who);
+        const badge = el("span", `pill member-status is-${m.status}`, S[m.status]);
+        const btn = el("button", "btn btn--outline btn--danger", S.remove);
+        let armed = false;
+        btn.addEventListener("click", async () => {
+          if (!armed) { armed = true; btn.textContent = S.confirm; btn.classList.add("is-confirm");
+            setTimeout(() => { armed = false; btn.textContent = S.remove; btn.classList.remove("is-confirm"); }, 4000); return; }
+          try {
+            btn.classList.add("is-loading");
+            await api(`/api/institution/members/${m.id}/remove`, {});
+            flash(document.getElementById("inviteStatus"), S.removed, "ok");
+            tile.classList.add("is-leaving"); setTimeout(loadTeam, 400);
+          } catch (err) { btn.classList.remove("is-loading"); flash(document.getElementById("inviteStatus"), String(err.message || err), "error"); }
+        });
+        tile.append(top, badge, btn);
+        return tile;
+      }));
+    }
+
+    document.getElementById("inviteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("inviteId");
+      const btn = document.getElementById("inviteBtn");
+      const status = document.getElementById("inviteStatus");
+      try {
+        btn.classList.add("is-loading");
+        await api("/api/institution/members", { account_id: input.value.trim() });
+        input.value = "";
+        flash(status, S.sent, "ok");
+        loadTeam();
+      } catch (err) {
+        flash(status, String(err.message || err), "error");
+        input.classList.remove("shake"); void input.offsetWidth; input.classList.add("shake");
+      } finally { btn.classList.remove("is-loading"); }
+    });
+
+    api("/api/institution/me").then(({ user, institution }) => {
+      document.getElementById("instId").textContent = user.patient_id;
+      if (!institution) return;
+      document.getElementById("instName").textContent = "• " + institution.name;
+      const [title, text] = S[institution.status];
+      card.dataset.state = institution.status;
+      document.getElementById("statusTitle").textContent = title;
+      document.getElementById("statusText").textContent = text;
+      if (institution.status === "rejected" && institution.reject_reason) {
+        const r = document.getElementById("statusReason"); r.textContent = S.reason + institution.reject_reason; r.hidden = false;
+      }
+      const dl = document.getElementById("instDetails");
+      Object.entries(S.keys).forEach(([k, label]) => {
+        let v = institution[k];
+        if (k === "kind") v = S.kinds[v] || v;
+        if (k === "submitted_at") v = v.replace("T", " ");
+        dl.append(el("dt", "", label), el("dd", "", v));
+      });
+      if (institution.status === "approved") { document.getElementById("teamCard").hidden = false; loadTeam(); }
+    }).catch((err) => { document.getElementById("statusTitle").textContent = String(err.message || err); });
   })();
 
   // ---------------- Doctor sign up / sign in ----------------
@@ -599,13 +757,61 @@
       if (profile.status === "rejected" && profile.reject_reason) {
         reason.textContent = S.reason + profile.reject_reason; reason.hidden = false;
       }
-      if (profile.status === "approved") patients();
+      if (profile.status === "approved") { patients(); teams(); }
       const dl = document.getElementById("docDetails");
       Object.entries(S.keys).forEach(([k, label]) => {
         if (!profile[k] && profile[k] !== 0) return;
         dl.append(el("dt", "", label), el("dd", "", k === "submitted_at" ? profile[k].replace("T", " ") : profile[k]));
       });
     }).catch((err) => { document.getElementById("statusTitle").textContent = String(err.message || err); });
+
+    // ---- Verified doctors: institution invitations and teams ----
+    function teams() {
+      const T = isAR ? { accept: "قبول", decline: "رفض", leave: "مغادرة الفريق", confirm: "اضغط للتأكيد",
+                         invited: "دعوة جديدة", active: "عضو في الفريق",
+                         kinds: { hospital: "مستشفى", clinic: "عيادة", lab: "مختبر", center: "مركز طبي" } }
+                     : { accept: "Accept", decline: "Decline", leave: "Leave team", confirm: "Tap to confirm",
+                         invited: "New invitation", active: "Team member",
+                         kinds: { hospital: "Hospital", clinic: "Clinic", lab: "Laboratory", center: "Medical center" } };
+      const card = document.getElementById("teamsCard");
+      const list = document.getElementById("teamsList");
+      card.hidden = false;
+      async function load() {
+        const { items } = await api("/api/doctor/institutions");
+        list.replaceChildren(...items.map((t, i) => {
+          const tile = el("article", "doc-tile");
+          tile.style.setProperty("--i", i);
+          const top = el("div", "doc-tile__top");
+          const who = el("div");
+          who.append(el("div", "doc__name", t.name), el("span", "tiny muted", `${T.kinds[t.kind] || t.kind} • ${t.location}`));
+          top.append(el("div", "avatar", (t.name || "?").trim()[0].toUpperCase()), who);
+          tile.append(top, el("span", `pill member-status is-${t.status}`, T[t.status]));
+          const act = async (action, btn) => {
+            try { btn.classList.add("is-loading"); await api(`/api/doctor/institutions/${t.id}/${action}`, {});
+              if (action === "accept") burstAt(btn);
+              tile.classList.add("is-leaving"); setTimeout(load, 400);
+            } catch (err) { btn.classList.remove("is-loading"); alert(String(err.message || err)); }
+          };
+          if (t.status === "invited") {
+            const row = el("div", "row");
+            const ok = el("button", "btn btn--primary", T.accept); ok.onclick = () => act("accept", ok);
+            const no = el("button", "btn btn--outline btn--danger", T.decline); no.onclick = () => act("decline", no);
+            row.append(ok, no); tile.append(row);
+          } else {
+            const leave = el("button", "btn btn--outline btn--danger", T.leave);
+            let armed = false;
+            leave.onclick = () => {
+              if (!armed) { armed = true; leave.textContent = T.confirm; leave.classList.add("is-confirm");
+                setTimeout(() => { armed = false; leave.textContent = T.leave; leave.classList.remove("is-confirm"); }, 4000); return; }
+              act("leave", leave);
+            };
+            tile.append(leave);
+          }
+          return tile;
+        }));
+      }
+      load();
+    }
 
     // ---- Verified doctors: patients who shared their record ----
     function patients() {
@@ -737,10 +943,11 @@
     }
 
     async function loadSummary() {
-      const { users, doctors } = await api("/api/admin/summary");
+      const { users, doctors, institutions } = await api("/api/admin/summary");
+      if (document.getElementById("sumInst")) countUp("sumInst", (institutions || {}).approved || 0);
       countUp("sumPatients", users.patient || 0);
       countUp("sumDoctors", doctors.approved || 0);
-      countUp("sumPending", doctors.pending || 0);
+      countUp("sumPending", (doctors.pending || 0) + ((institutions || {}).pending || 0));
     }
 
     function setPager(id, pg, pages, onGo) {
@@ -823,7 +1030,62 @@
       });
     });
 
-    loadSummary(); loadDoctors(); loadAudit();
+    // ---- Institution applications ----
+    const instList = document.getElementById("instList");
+    let iStatus = "pending";
+    const IK = isAR ? { kinds: { hospital: "مستشفى", clinic: "عيادة", lab: "مختبر", center: "مركز طبي" },
+                        keys: { contact: "المسؤول", email: "البريد", phone: "الهاتف", registration: "رقم التسجيل", location: "الموقع", doctors: "أطباء الفريق", reject_reason: "سبب الرفض" } }
+                    : { kinds: { hospital: "Hospital", clinic: "Clinic", lab: "Laboratory", center: "Medical center" },
+                        keys: { contact: "Contact", email: "Email", phone: "Phone", registration: "Registration", location: "Location", doctors: "Team doctors", reject_reason: "Reject reason" } };
+    function instCard(x, i) {
+      const card = el("article", "doc");
+      card.style.setProperty("--i", i);
+      const head = el("div", "doc__head");
+      const who = el("div");
+      who.append(el("div", "doc__name", x.name), el("div", "tiny muted", `${x.account_id} • ${x.submitted_at.replace("T", " ")}`));
+      head.append(who, el("span", "pill", IK.kinds[x.kind] || x.kind));
+      const dl = el("dl", "kv");
+      Object.entries(IK.keys).forEach(([k, label]) => {
+        if (x[k] === "" || x[k] === null || x[k] === undefined) return;
+        dl.append(el("dt", "", label), el("dd", "", x[k]));
+      });
+      const actions = el("div", "doc__actions");
+      const reason = el("input", "input"); reason.placeholder = A.reasonPh; reason.maxLength = 500;
+      const out = el("div", "status");
+      const decide = async (decision, btn) => {
+        try {
+          btn.classList.add("is-loading");
+          await api(`/api/admin/institutions/${x.id}/decision`, { decision, reason: reason.value.trim() });
+          flash(out, decision === "approve" ? A.approved : A.rejected, "ok");
+          card.classList.add("is-leaving");
+          setTimeout(() => { loadInst(); loadSummary(); loadAudit(); }, 450);
+        } catch (err) {
+          btn.classList.remove("is-loading"); flash(out, String(err.message || err), "error");
+          reason.classList.remove("shake"); void reason.offsetWidth; reason.classList.add("shake");
+        }
+      };
+      if (iStatus !== "approved") { const ok = el("button", "btn btn--primary", A.approve); ok.onclick = () => decide("approve", ok); actions.append(ok); }
+      if (iStatus !== "rejected") {
+        const no = el("button", "btn btn--outline btn--danger", iStatus === "approved" ? A.revoke : A.reject);
+        no.onclick = () => decide("reject", no); actions.append(reason, no);
+      }
+      card.append(head, dl, actions, out);
+      return card;
+    }
+    async function loadInst(pg = 1) {
+      if (!instList) return;
+      const data = await api(`/api/admin/institutions?status=${iStatus}&page=${pg}`);
+      instList.replaceChildren(...(data.items.length ? data.items.map(instCard) : [el("div", "empty", A.empty)]));
+      setPager("instPager", data.page, data.pages, loadInst);
+    }
+    document.querySelectorAll(".tab[data-istatus]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab[data-istatus]").forEach((x) => x.classList.toggle("is-active", x === tab));
+        iStatus = tab.dataset.istatus; loadInst();
+      });
+    });
+
+    loadSummary(); loadDoctors(); loadInst(); loadAudit();
   })();
 
   // ---------------- Record sharing: grant / revoke doctor access ----------------
@@ -961,6 +1223,7 @@
         const meta = el("div", "tiny muted", [d.specialty, d.location, `${d.years} ${S.years}`].filter(Boolean).join(" • "));
         tile.append(top, meta);
         if (d.workplace) tile.append(el("div", "tiny muted", d.workplace));
+        (d.institutions || []).forEach((name) => tile.append(el("div", "inst-line", "🏥 " + name)));
         const btn = el("button", "btn " + (has ? "btn--outline" : "btn--primary"), has ? S.renew : S.grant);
         confirmButton(btn, S.confirm, async () => {
           await api("/api/patient/grants", { doctor_id: d.id, days });

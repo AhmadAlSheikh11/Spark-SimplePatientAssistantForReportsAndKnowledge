@@ -29,40 +29,56 @@
     <div class="container">
       <div class="section__head">
         <h2 class="h2" id="title">Institution • Sign Up</h2>
-        <p class="muted" id="subtitle">Hospital / clinic account.</p>
+        <p class="muted" id="subtitle">An account for a hospital, clinic, lab or medical center.</p>
       </div>
 
       <div class="grid2">
         <section class="card page">
           <div class="tool__top">
-            <div class="icon icon--mix" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M4 21V7l8-4 8 4v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <span class="icon__spark" aria-hidden="true"></span>
-            </div>
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="icon__spark" aria-hidden="true"></span></div>
             <span class="pill">Institution</span>
           </div>
 
           <div class="divider"></div>
 
-          <form id="instForm" class="stack">
-            <label class="tiny muted">Institution Name</label>
-            <input class="input" id="iName" placeholder="Hospital / Clinic name">
+          <form id="instForm" class="stack" novalidate>
+            <label class="tiny muted" for="iName" data-signup-only>Institution name</label>
+            <input class="input" id="iName" placeholder="Hospital / clinic ..." required data-signup-only>
 
-            <label class="tiny muted">Email</label>
-            <input class="input" id="iEmail" placeholder="admin@hospital.com" autocomplete="email">
+            <label class="tiny muted" for="iKind" data-signup-only>Type</label>
+            <select class="input" id="iKind" data-signup-only><option value="hospital">Hospital</option><option value="clinic">Clinic</option><option value="lab">Laboratory</option><option value="center">Medical center</option></select>
 
-            <label class="tiny muted">Location</label>
-            <input class="input" id="iLoc" placeholder="City / Address (optional)">
+            <label class="tiny muted" for="iLoc" data-signup-only>City / address</label>
+            <input class="input" id="iLoc" placeholder="Hebron, Palestine" required data-signup-only>
 
-            <label class="tiny muted">Password</label>
-            <input class="input" id="iPass" type="password" placeholder="••••••••" autocomplete="new-password">
+            <label class="tiny muted" for="iReg" data-signup-only>Registration / license number</label>
+            <input class="input" id="iReg" placeholder="Facility license number" required data-signup-only>
+
+            <label class="tiny muted" for="iPhone" data-signup-only>Institution phone</label>
+            <input class="input" id="iPhone" placeholder="+970 2 xxx xxxx" inputmode="tel" required data-signup-only>
+
+            <div class="divider" data-signup-only></div>
+
+            <label class="tiny muted" for="iContact" data-signup-only>Account manager name</label>
+            <input class="input" id="iContact" placeholder="Full name" autocomplete="name" required data-signup-only>
+
+            <label class="tiny muted" for="iEmail">Email</label>
+            <input class="input" id="iEmail" placeholder="admin@hospital.com" type="email" autocomplete="email" required>
+
+            <label class="tiny muted" for="iPass">Password</label>
+            <input class="input" id="iPass" placeholder="At least 8 characters" type="password" autocomplete="new-password" required>
+
+            <label class="tiny muted" for="iPass2" data-signup-only>Confirm password</label>
+            <input class="input" id="iPass2" placeholder="Repeat your password" type="password" autocomplete="new-password" required data-signup-only>
+
+            <label class="checkline" data-signup-only>
+              <input type="checkbox" id="iAgree">
+              <span class="muted">I confirm this information is correct and that I may represent this institution.</span>
+            </label>
 
             <div class="row">
-              <button class="btn btn--primary" type="submit" id="submitBtn">Create Account</button>
-              <a class="btn btn--outline" href="/auth_institution?mode=login">Login instead</a>
+              <button class="btn btn--primary" type="submit" id="submitBtn">Submit for review</button>
+              <a class="btn btn--outline" id="swapMode" href="/auth_institution?mode=login">I already have an account</a>
             </div>
 
             <div class="status" id="status" aria-live="polite"></div>
@@ -70,16 +86,25 @@
         </section>
 
         <aside class="card sub">
-          <h3 class="h3">Institution features</h3>
-          <p class="muted">Manage staff and services. Later we can connect to a real admin dashboard.</p>
-          <div class="note">
-            <span class="note__spark"></span>
-            UI-only now — can be expanded to role-based access control later.
-          </div>
+          <h3 class="h3">What institutions get</h3>
+          <p class="muted">After the SPARK team approves you, invite your verified doctors to your team. Patients see your name under theirs.</p>
+          <ol class="steps">
+            <li><span class="steps__n">✓</span>A team of verified doctors under your name</li>
+            <li><span class="steps__n">✓</span>Doctors join only if they accept</li>
+            <li><span class="steps__n">✓</span>Every action is logged</li>
+          </ol>
+          <div class="note"><span class="note__spark"></span>Institutions never see patient records. Each patient chooses their doctors.</div>
         </aside>
       </div>
     </div>
   </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>Made with <span class="footer__heart">♥</span> for better care</span>
+    </div>
+  </footer>
 
   <script src="Style/main.js"></script>
 </body>

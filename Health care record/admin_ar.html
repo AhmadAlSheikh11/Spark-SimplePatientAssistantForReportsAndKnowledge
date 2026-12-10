@@ -37,6 +37,7 @@
         <div class="card stat reveal" style="--d:0ms"><div class="stat__num" id="sumPatients">0</div><div class="muted tiny">المرضى</div></div>
         <div class="card stat reveal" style="--d:80ms"><div class="stat__num" id="sumDoctors">0</div><div class="muted tiny">الأطباء</div></div>
         <div class="card stat stat--amber reveal" style="--d:160ms"><div class="stat__num" id="sumPending">0</div><div class="muted tiny">بانتظار المراجعة</div></div>
+        <div class="card stat reveal" style="--d:240ms"><div class="stat__num" id="sumInst">0</div><div class="muted tiny">المؤسسات</div></div>
       </div>
 
       <section class="card page reveal" style="margin-top:16px;">
@@ -51,6 +52,24 @@
         <div class="divider"></div>
         <div class="doc-list" id="docList" aria-live="polite"></div>
         <div class="pager" id="docPager">
+          <button class="btn btn--outline" data-page="prev">السابق</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">التالي</button>
+        </div>
+      </section>
+
+      <section class="card page reveal" style="margin-top:16px;">
+        <div class="tool__top">
+          <h3 class="h3">طلبات المؤسسات</h3>
+          <div class="tabs" role="tablist" id="instTabs">
+            <button class="tab is-active" role="tab" data-istatus="pending">بانتظار المراجعة</button>
+            <button class="tab" role="tab" data-istatus="approved">موافق عليها</button>
+            <button class="tab" role="tab" data-istatus="rejected">مرفوضة</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="doc-list" id="instList" aria-live="polite"></div>
+        <div class="pager" id="instPager" hidden>
           <button class="btn btn--outline" data-page="prev">السابق</button>
           <span class="tiny muted" data-page-label></span>
           <button class="btn btn--outline" data-page="next">التالي</button>

@@ -1183,3 +1183,11 @@ img, svg, video, canvas{ max-width:100%; }
 /* Tablets: three cards per row instead of 2 + 1 */
 .roles{ grid-template-columns:repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
 @media (min-width: 700px){ .tools{ grid-template-columns:repeat(3, 1fr); } }
+/* Admin counters: 4 across on wide screens, 2 x 2 on phones */
+.stats{ grid-template-columns:repeat(4, 1fr); }
+@media (max-width: 700px){ .stats{ grid-template-columns:repeat(2, 1fr); } }
+.member-status{ align-self:flex-start; }
+.member-status.is-invited{ background:rgba(255,176,32,.14); border-color:rgba(255,176,32,.4); }
+.member-status.is-active{ background:rgba(24,191,167,.12); border-color:rgba(24,191,167,.4); }
+.doc-grid:empty::after{ content:attr(data-empty); color:var(--muted); font-weight:600; }
+.doc-tile .inst-line{ font-size:12px; font-weight:700; color:var(--blue); }
