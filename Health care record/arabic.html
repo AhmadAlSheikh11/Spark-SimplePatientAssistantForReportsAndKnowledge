@@ -1,67 +1,64 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>SPARK</title>
-
-  <!-- Fonts: Sora (Headings) + Inter (UI) -->
+  <title>SPARK • مساعد المريض الذكي</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="Style/main.css">
 </head>
-<body>
+<body class="ar">
 
   <nav class="nav">
     <div class="nav__brand">
-      <div class="mark" aria-hidden="true">
-        <span class="mark__dot"></span>
-      </div>
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
       <div class="brand">
         <div class="brand__name">SPARK</div>
-        <div class="brand__tag">Simple Patient Assistant for Reports &amp; Knowledge</div>
+        <div class="brand__tag">مساعد المريض للتقارير والمعرفة</div>
       </div>
     </div>
-
     <div class="nav__actions">
-      <a class="chip chip--active" href="/">EN</a>
-      <a class="chip" href="/ar">AR</a>
-      <a class="chip" id="accountChip" href="/auth_patient?mode=login">تسجيل الدخول</a>
+      <a class="chip" id="accountChip" href="/auth_patient_ar?mode=login">تسجيل الدخول</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
     </div>
   </nav>
 
   <header class="hero">
+    <canvas class="hero__canvas" aria-hidden="true"></canvas>
     <div class="bg-orbs" aria-hidden="true"></div>
 
     <div class="container hero__inner">
       <div class="hero__badge">
         <span class="spark-mini" aria-hidden="true"></span>
-        Medical Data, Simplified
+        بياناتك الطبية، ببساطة
       </div>
 
-      <h1 class="hero__title">
-        SP<span class="hero__accent">A</span>RK
-        <span class="hero__spark" aria-hidden="true"></span>
-      </h1>
+      <h1 class="hero__title" data-split aria-label="SPARK" dir="ltr"><span class="ch">S</span><span class="ch">P</span><span class="ch hero__accent">A</span><span class="ch">R</span><span class="ch">K</span><span class="hero__spark" aria-hidden="true"></span></h1>
 
-      <p class="hero__subtitle">
-        Simple Patient Assistant for Reports &amp; Knowledge
-      </p>
+      <svg class="ecg" viewBox="0 0 560 46" aria-hidden="true">
+        <defs><linearGradient id="ecgGrad" x1="0" x2="1"><stop offset="0" stop-color="#2E6BFF"/><stop offset=".6" stop-color="#18BFA7"/><stop offset="1" stop-color="#FFB020"/></linearGradient></defs>
+        <path class="ecg__base" d="M0 23 H150 L165 23 L175 9 L186 38 L196 23 H232 L242 23 L253 3 L265 44 L275 23 H330 L344 23 L354 13 L364 32 L374 23 H560"/>
+        <path class="ecg__line" d="M0 23 H150 L165 23 L175 9 L186 38 L196 23 H232 L242 23 L253 3 L265 44 L275 23 H330 L344 23 L354 13 L364 32 L374 23 H560"/>
+      </svg>
+
+      <p class="hero__subtitle">مساعد المريض الذكي للتقارير والمعرفة الطبية</p>
 
       <div class="hero__cta">
-        <button class="btn btn--primary" data-scroll="#tools">Explore Tools</button>
-        <button class="btn btn--soft" data-scroll="#quick">Quick Access</button>
+        <button class="btn btn--primary" data-scroll="#tools">استكشف الأدوات</button>
+        <a class="btn btn--soft" href="/record_ar">افتح MED CLOUD</a>
       </div>
 
+      <div class="hero__features">
+        <span class="feature"><i></i>سجل طبي خاص ومحمي</span>
+        <span class="feature"><i></i>إرشاد أولي بالذكاء الاصطناعي</span>
+        <span class="feature"><i></i>خريطة ألم تفاعلية</span>
+      </div>
 
-
-      <button class="scroll" data-scroll="#tools" aria-label="Scroll">
-        <span>Scroll</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+      <button class="scroll" data-scroll="#tools" aria-label="مرّر للأسفل">
+        <span>مرّر للأسفل</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
   </header>
@@ -69,88 +66,48 @@
   <main class="section" id="tools">
     <div class="container">
       <div class="section__head">
-        <h2 class="h2">Tools</h2>
-        <p class="muted">Choose a tool and continue with your 9-digit ID.</p>
+        <h2 class="h2">الأدوات</h2>
+        <p class="muted">سجّل دخولك لتحتفظ بسجل طبي خاص. كل حساب يحصل على رقم مريض خاص به.</p>
       </div>
 
       <div class="tools">
-        <!-- MED CLOUD -->
-        <a class="card tool tilt" href="#" data-tilt data-open="cloud">
+        <a class="card tool tilt" href="/record_ar" data-tilt data-open="cloud">
           <div class="tool__top">
-            <div class="icon icon--blue" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M7 18h11a4 4 0 0 0 .5-8A6 6 0 0 0 7.2 9.7 3.5 3.5 0 0 0 7 18Z"
-                      fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
-            <span class="pill">Records</span>
+            <div class="icon icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 18h11a4 4 0 0 0 .5-8A6 6 0 0 0 7.2 9.7 3.5 3.5 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span class="pill">السجلات</span>
           </div>
-
           <div class="tool__name">MED CLOUD</div>
-          <div class="tool__desc">Upload reports, store symptoms, and keep a secure medical record.</div>
-          <div class="tool__cta">Open →</div>
+          <div class="tool__desc">ارفع تقاريرك، سجّل أعراضك، واحتفظ بسجل طبي آمن.</div>
+          <div class="tool__cta">افتح ←</div>
         </a>
 
-        <!-- MED SEARCH AI -->
-        <a class="card tool tilt" href="#" data-tilt data-open="ai">
+        <a class="card tool tilt" href="/med_search_ar" data-tilt data-open="ai">
           <div class="tool__top">
-            <div class="icon icon--teal" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3l1.4 4.2L18 9l-4.6 1.8L12 15l-1.4-4.2L6 9l4.6-1.8L12 3Z"
-                      fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M19 13l.7 2.2L22 16l-2.3.8L19 19l-.7-2.2L16 16l2.3-.8L19 13Z"
-                      fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
+            <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.4 4.2L18 9l-4.6 1.8L12 15l-1.4-4.2L6 9l4.6-1.8L12 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 13l.7 2.2L22 16l-2.3.8L19 19l-.7-2.2L16 16l2.3-.8L19 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <span class="pill">AI</span>
           </div>
-
           <div class="tool__name">MED SEARCH AI</div>
-          <div class="tool__desc">Ask about symptoms or reports and get initial safe guidance (demo).</div>
-          <div class="tool__cta">Ask →</div>
+          <div class="tool__desc">اسأل عن الأعراض أو التقارير واحصل على إرشاد أولي آمن.</div>
+          <div class="tool__cta">اسأل ←</div>
         </a>
 
-        <!-- MED PAIN VISUALS 3D -->
-        <a class="card tool tilt tool--disabled" href="#" data-tilt data-open="pain" aria-disabled="true">
+        <a class="card tool tilt" href="/pain_3d_ar" data-tilt data-open="pain">
           <div class="tool__top">
-            <div class="icon icon--mix" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 2l9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M3 7v10l9 5V12L3 7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M21 7v10l-9 5V12l9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <span class="icon__spark" aria-hidden="true"></span>
-            </div>
-            <span class="pill">3D</span>
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 7v10l9 5V12L3 7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 7v10l-9 5V12l9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="icon__spark" aria-hidden="true"></span></div>
+            <span class="pill">ثلاثي الأبعاد</span>
           </div>
-
-          <div class="tool__name">MED PAIN VISUALS 3D</div>
-          <div class="tool__desc">3D pain locator (icon only — not used in the reel).</div>
-          <div class="tool__cta">Coming soon</div>
+          <div class="tool__name">خريطة الألم 3D</div>
+          <div class="tool__desc">حدّد مكان الألم وشدته ونوعه على مجسّم الجسم.</div>
+          <div class="tool__cta">افتح ←</div>
         </a>
       </div>
-
-      <section class="card quick" id="quick">
-        <div class="quick__head">
-          <h3 class="h3">Quick Access</h3>
-          <p class="muted">Enter your 8-digit ID to open MED CLOUD or MED SEARCH AI.</p>
-        </div>
-
-        <div class="quick__row">
-          <input class="input" id="quickId" placeholder="Enter 8-digit ID" inputmode="numeric" maxlength="8" autocomplete="off">
-          <button class="btn btn--primary" id="openCloud">Open MED CLOUD</button>
-          <button class="btn btn--outline" id="openAI">Open MED SEARCH AI</button>
-        </div>
-
-        <div class="error" id="quickErr" aria-live="polite"></div>
-      </section>
-
     </div>
   </main>
 
   <footer class="footer">
     <div class="container footer__inner">
-      <span>© 2026 SPARK • Demo UI</span>
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
     </div>
   </footer>
 

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • حساب المريض</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">بوابة المريض</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2" id="title">المريض • إنشاء حساب</h2>
+        <p class="muted" id="subtitle">أنشئ حسابك لتحتفظ بسجلك الطبي بأمان.</p>
+      </div>
+
+      <div class="grid2">
+        <section class="card page">
+          <div class="tool__top">
+            <div class="icon icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-11a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 6.6-7 11-7 11Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span class="pill">مريض</span>
+          </div>
+
+          <div class="divider"></div>
+
+          <form id="patientForm" class="stack">
+            <label class="tiny muted" data-signup-only>الاسم الكامل</label>
+            <input class="input" id="pName" data-signup-only placeholder="اسمك" autocomplete="name">
+
+            <label class="tiny muted">البريد الإلكتروني</label>
+            <input class="input" id="pEmail" type="email" dir="ltr" placeholder="name@email.com" autocomplete="email" required>
+
+            <label class="tiny muted">كلمة السر</label>
+            <input class="input" id="pPass" type="password" dir="ltr" placeholder="8 أحرف على الأقل" autocomplete="new-password" required>
+
+            <div class="divider" data-signup-only></div>
+
+            <div class="tiny muted" style="font-weight:800;" data-signup-only>اختر الخطة</div>
+
+            <div class="plan-grid" data-signup-only role="radiogroup" aria-label="الخطط">
+              <label class="plan">
+                <input type="radio" name="plan" value="free" checked>
+                <div class="plan__name">مجاني</div>
+                <div class="plan__desc">سجل طبي أساسي + تجربة الأدوات</div>
+              </label>
+              <label class="plan plan--plus">
+                <input type="radio" name="plan" value="plus_monthly">
+                <div class="plan__name">بلس • شهري</div>
+                <div class="plan__desc">تواصل مع طبيب + حجز مواعيد + تحليل أدق</div>
+              </label>
+              <label class="plan plan--best">
+                <input type="radio" name="plan" value="plus_yearly">
+                <div class="plan__name">بلس • سنوي</div>
+                <div class="plan__desc">أفضل قيمة • كل ميزات بلس</div>
+                <span class="plan__badge">الأوفر</span>
+              </label>
+            </div>
+
+            <div class="note" data-signup-only>
+              <span class="note__spark"></span>
+              ميزات بلس: التواصل مع الأطباء، حجز المواعيد، تحليل أدق، وتفاصيل أوسع لخريطة الألم.
+            </div>
+
+            <div class="row">
+              <button class="btn btn--primary" type="submit" id="submitBtn">إنشاء الحساب</button>
+              <a class="btn btn--outline" id="swapMode" href="/auth_patient_ar?mode=login">عندي حساب بالفعل</a>
+            </div>
+
+            <div class="status" id="status" aria-live="polite"></div>
+          </form>
+        </section>
+
+        <aside class="card sub">
+          <h3 class="h3">ماذا تحصل؟</h3>
+          <p class="muted">حسابك يحافظ على سجلك الطبي خاصاً بك. بعد تسجيل الدخول تستطيع استخدام MED CLOUD و MED SEARCH AI.</p>
+          <div class="divider"></div>
+          <div class="pill" style="display:inline-flex;">بلس</div>
+          <ul class="auth-list">
+            <li>التحدث مع طبيب</li>
+            <li>حجز المواعيد</li>
+            <li>إرشاد أدق بالذكاء الاصطناعي</li>
+            <li>تفاصيل أوسع لخريطة الألم</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

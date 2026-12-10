@@ -21,6 +21,7 @@
     </div>
     <div class="nav__actions">
       <a class="chip" href="/">← Home</a>
+      <a class="chip" data-lang-switch href="/ar">AR</a>
     </div>
   </nav>
 
@@ -90,7 +91,7 @@
               <a class="btn btn--outline" id="swapMode" href="/auth_patient?mode=login">I already have an account</a>
             </div>
 
-            <div class="status" id="status"></div>
+            <div class="status" id="status" aria-live="polite"></div>
           </form>
         </section>
 
@@ -103,7 +104,7 @@
           <div class="divider"></div>
 
           <div class="pill" style="display:inline-flex;">Plus</div>
-          <ul class="muted" style="margin:10px 0 0; line-height:1.7; font-weight:600;">
+          <ul class="auth-list">
             <li>Chat with a Doctor</li>
             <li>Book appointments</li>
             <li>More accurate AI guidance</li>

@@ -23,6 +23,7 @@
     </div>
     <div class="nav__actions">
       <a class="chip" href="/">← Home</a>
+      <a class="chip" data-lang-switch href="/ar">AR</a>
     </div>
   </nav>
 
@@ -30,7 +31,7 @@
     <div class="container">
       <div class="section__head">
         <h2 class="h2" id="title">Doctor • Sign Up</h2>
-        <p class="muted" id="subtitle">Provide details to verify your medical profile (demo).</p>
+        <p class="muted" id="subtitle">Provide details to verify your medical profile.</p>
       </div>
 
       <div class="grid2">
@@ -101,12 +102,12 @@
               <a class="btn btn--outline" href="/auth_doctor?mode=login">Login instead</a>
             </div>
 
-            <div class="status" id="status"></div>
+            <div class="status" id="status" aria-live="polite"></div>
           </form>
         </section>
 
         <aside class="card sub">
-          <h3 class="h3">Verification (Demo)</h3>
+          <h3 class="h3">Doctor verification</h3>
           <p class="muted">
             This form collects more details to ensure the profile looks like a real doctor verification process.
           </p>

@@ -107,7 +107,8 @@ def login_required_page(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
         if not current_user():
-            return redirect(f"/auth_patient?mode=login&next={request.path}")
+            login = "/auth_patient_ar" if request.path.endswith("_ar") else "/auth_patient"
+            return redirect(f"{login}?mode=login&next={request.path}")
         return view(*args, **kwargs)
     return wrapper
 
@@ -191,6 +192,18 @@ def auth_doctor():
 @app.get("/auth_institution")
 def auth_institution():
     return page("auth_institution.html")
+
+@app.get("/auth_patient_ar")
+def auth_patient_ar():
+    return page("auth_patient_ar.html")
+
+@app.get("/auth_doctor_ar")
+def auth_doctor_ar():
+    return page("auth_doctor_ar.html")
+
+@app.get("/auth_institution_ar")
+def auth_institution_ar():
+    return page("auth_institution_ar.html")
 
 @app.get("/record")
 @login_required_page
@@ -382,8 +395,9 @@ def api_upload(user):
 
 
 # ---------------- AI / Chat API ----------------
-def fallback_answer(q: str, ctx: str) -> str:
+def fallback_answer(q: str, ctx: str, lang: str = "en") -> str:
     text = (q + " " + ctx).lower()
+    ar = lang == "ar"
 
     emergency_flags = [
         "chest pain", "ضغط على الصدر", "ألم صدر", "ضيق نفس شديد", "severe shortness",
@@ -392,6 +406,12 @@ def fallback_answer(q: str, ctx: str) -> str:
     ]
     for k in emergency_flags:
         if k in text:
+            if ar:
+                return (
+                    "⚠️ تنبيه عاجل: رسالتك قد تشير إلى حالة طارئة.\n"
+                    "يرجى التوجه فوراً إلى الطوارئ أو الاتصال بالإسعاف.\n\n"
+                    "هذه الأداة للمعلومات فقط وليست تشخيصاً."
+                )
             return (
                 "⚠️ Urgent warning: your message may suggest an emergency.\n"
                 "Please seek emergency medical care immediately or call local emergency services.\n\n"
@@ -413,6 +433,24 @@ def fallback_answer(q: str, ctx: str) -> str:
     if not possibilities:
         possibilities = ["General symptom — needs more details"]
 
+    if ar:
+        names = {
+            "Infection / flu-like illness": "عدوى / أعراض تشبه الإنفلونزا",
+            "Respiratory infection / irritation": "التهاب أو تهيّج في الجهاز التنفسي",
+            "Headache (tension / migraine)": "صداع (توتري / شقيقة)",
+            "Gastrointestinal issue (gastritis / food-related)": "مشكلة هضمية (التهاب معدة / من الطعام)",
+            "Allergy / skin irritation": "حساسية / تهيّج جلدي",
+            "General symptom — needs more details": "عرض عام — يحتاج تفاصيل أكثر",
+        }
+        cats = "، ".join(names.get(p, p) for p in possibilities[:3])
+        return (
+            "إرشاد أولي:\n"
+            f"- احتمالات عامة: {cats}\n\n"
+            "أسئلة مفيدة لتجيب عنها للطبيب:\n"
+            "- منذ متى بدأت الأعراض؟\n- هل لديك حرارة أو ضيق نفس أو ألم شديد؟\n- هل تتناول أدوية؟ هل لديك أمراض مزمنة؟\n\n"
+            "✅ ملاحظة: هذا ليس تشخيصاً. إذا ساءت الأعراض أو شعرت أنها طارئة، راجع الطبيب."
+        )
+
     questions = [
         "How long has this been happening?",
         "Do you have fever, shortness of breath, or severe pain?",
@@ -433,12 +471,13 @@ def api_ask(user):
     payload = request.get_json(silent=True) or {}
     message = (payload.get("message") or "").strip()
     symptoms = (payload.get("symptoms") or "").strip()
+    lang = "ar" if payload.get("lang") == "ar" else "en"
 
     if not message:
         return fail("Empty message.")
 
     if oa_client is None:
-        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms)})
+        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang)})
 
     system_instructions = (
         "You are a medical information assistant for a student demo app. "
@@ -462,7 +501,7 @@ def api_ask(user):
         return jsonify({"ok": True, "answer": answer})
     except Exception:
         app.logger.exception("AI request failed")
-        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms)})
+        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang)})
 
 
 # ---------------- Errors ----------------

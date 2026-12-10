@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • حساب المؤسسة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">بوابة المؤسسات</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2" id="title">المؤسسة • إنشاء حساب</h2>
+        <p class="muted" id="subtitle">حساب لمستشفى أو عيادة.</p>
+      </div>
+
+      <div class="grid2">
+        <section class="card page">
+          <div class="tool__top">
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="icon__spark" aria-hidden="true"></span></div>
+            <span class="pill">مؤسسة</span>
+          </div>
+
+          <div class="divider"></div>
+
+          <form id="instForm" class="stack">
+            <label class="tiny muted">اسم المؤسسة</label>
+            <input class="input" id="iName" placeholder="اسم المستشفى / العيادة" required>
+
+            <label class="tiny muted">البريد الإلكتروني</label>
+            <input class="input" id="iEmail" type="email" dir="ltr" placeholder="admin@hospital.com" autocomplete="email" required>
+
+            <label class="tiny muted">الموقع</label>
+            <input class="input" id="iLoc" placeholder="المدينة / العنوان (اختياري)">
+
+            <label class="tiny muted">كلمة السر</label>
+            <input class="input" id="iPass" type="password" dir="ltr" placeholder="8 أحرف على الأقل" autocomplete="new-password" required>
+
+            <div class="row">
+              <button class="btn btn--primary" type="submit" id="submitBtn">إنشاء الحساب</button>
+              <a class="btn btn--outline" href="/auth_institution_ar?mode=login">تسجيل الدخول بدلاً من ذلك</a>
+            </div>
+
+            <div class="status" id="status" aria-live="polite"></div>
+          </form>
+        </section>
+
+        <aside class="card sub">
+          <h3 class="h3">ميزات المؤسسات</h3>
+          <p class="muted">إدارة الطاقم الطبي والخدمات من مكان واحد.</p>
+          <div class="note">
+            <span class="note__spark"></span>
+            قريباً: لوحة تحكم للإدارة وصلاحيات حسب الدور (طبيب، موظف استقبال، مدير).
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

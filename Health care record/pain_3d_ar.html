@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • خريطة الألم 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">خريطة الألم ثلاثية الأبعاد</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" href="/record_ar">MED CLOUD</a>
+      <a class="chip" href="/med_search_ar">MED SEARCH AI</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2">خريطة الألم</h2>
+        <p class="muted">اضغط على مكان الألم في الجسم، ثم حدّد شدته ونوعه.</p>
+      </div>
+
+      <div class="grid2">
+        <section class="card page">
+          <div class="tool__top">
+            <div class="icon icon--mix" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 7v10l9 5V12L3 7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 7v10l-9 5V12l9-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="icon__spark" aria-hidden="true"></span></div>
+            <span class="pill">خريطة تفاعلية</span>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="bodymap">
+            <div class="bodymap__grid" aria-hidden="true"></div>
+            <div class="bodymap__scan" aria-hidden="true"></div>
+            <svg viewBox="0 0 200 420" role="img" aria-label="مجسّم جسم الإنسان">
+              <circle class="part" data-area="Head" cx="100" cy="42" r="30"><title>الرأس</title></circle>
+              <rect class="part" data-area="Neck" x="88" y="72" width="24" height="20" rx="6"><title>الرقبة</title></rect>
+              <path class="part" data-area="Chest" d="M58 98 Q100 86 142 98 L146 168 L54 168 Z"><title>الصدر</title></path>
+              <path class="part" data-area="Abdomen" d="M54 172 L146 172 L140 236 Q100 248 60 236 Z"><title>البطن</title></path>
+              <path class="part" data-area="Left Arm" d="M146 100 Q166 104 170 124 L184 226 Q178 236 168 230 L150 140 Z"><title>الذراع اليسرى</title></path>
+              <path class="part" data-area="Right Arm" d="M54 100 Q34 104 30 124 L16 226 Q22 236 32 230 L50 140 Z"><title>الذراع اليمنى</title></path>
+              <path class="part" data-area="Left Leg" d="M102 244 L138 238 L134 404 Q120 412 108 404 Z"><title>الساق اليسرى</title></path>
+              <path class="part" data-area="Right Leg" d="M98 244 L62 238 L66 404 Q80 412 92 404 Z"><title>الساق اليمنى</title></path>
+            </svg>
+            <div class="bodymap__label" id="bodyLabel" aria-live="polite"></div>
+          </div>
+
+          <div class="note" style="margin-top:12px;">
+            <span class="note__spark"></span>
+            اضغط على أي جزء من الجسم لتحديده. (الظهر: اختره من القائمة)
+          </div>
+        </section>
+
+        <aside class="card sub">
+          <h3 class="h3">تفاصيل الألم</h3>
+          <p class="muted">املأ المعلومات لتصف ألمك بوضوح للطبيب.</p>
+
+          <div class="divider"></div>
+
+          <div class="stack">
+            <label class="tiny muted" for="area">منطقة الألم</label>
+            <select class="input" id="area">
+            <option value="Head">الرأس</option>
+            <option value="Neck">الرقبة</option>
+            <option value="Chest">الصدر</option>
+            <option value="Back">الظهر</option>
+            <option value="Abdomen">البطن</option>
+            <option value="Left Arm">الذراع اليسرى</option>
+            <option value="Right Arm">الذراع اليمنى</option>
+            <option value="Left Leg">الساق اليسرى</option>
+            <option value="Right Leg">الساق اليمنى</option>
+            </select>
+
+            <label class="tiny muted" for="intensity">الشدة (1–10)</label>
+            <div class="intensity">
+              <input class="range" id="intensity" type="range" min="1" max="10" value="5">
+              <span class="intensity__val" id="intensityVal">5</span>
+            </div>
+
+            <label class="tiny muted" for="type">نوع الألم</label>
+            <select class="input" id="type">
+            <option value="Sharp">حاد</option>
+            <option value="Dull">خفيف ومستمر</option>
+            <option value="Burning">حارق</option>
+            <option value="Stabbing">طاعن</option>
+            <option value="Throbbing">نابض</option>
+            <option value="Cramping">تقلّصي</option>
+            </select>
+
+            <label class="tiny muted" for="duration">منذ متى؟</label>
+            <select class="input" id="duration">
+            <option value="Minutes">دقائق</option>
+            <option value="Hours">ساعات</option>
+            <option value="Days">أيام</option>
+            <option value="Weeks">أسابيع</option>
+            </select>
+
+            <label class="tiny muted" for="notes">ملاحظات</label>
+            <textarea class="textarea" id="notes" rows="4" placeholder="ما الذي يزيد الألم أو يخففه؟"></textarea>
+          </div>
+
+          <div class="row">
+            <button class="btn btn--primary" id="save">حفظ</button>
+            <button class="btn btn--outline" id="clear">مسح</button>
+          </div>
+
+          <div class="status" id="status" aria-live="polite"></div>
+
+          <div class="divider"></div>
+
+          <div class="pill" style="display:inline-flex;">ملخص</div>
+          <div class="note" id="preview" style="margin-top:10px;"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK • الحفظ على هذا الجهاز فقط</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

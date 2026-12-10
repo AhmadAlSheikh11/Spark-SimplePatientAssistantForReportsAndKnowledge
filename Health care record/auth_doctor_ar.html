@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SPARK • حساب الطبيب</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="Style/main.css">
+</head>
+<body class="ar">
+
+  <nav class="nav">
+    <div class="nav__brand">
+      <div class="mark" aria-hidden="true"><span class="mark__dot"></span></div>
+      <div class="brand">
+        <div class="brand__name">SPARK</div>
+        <div class="brand__tag">بوابة الأطباء</div>
+      </div>
+    </div>
+    <div class="nav__actions">
+      <a class="chip" href="/ar">الرئيسية</a>
+      <a class="chip" data-lang-switch href="/">EN</a>
+    </div>
+  </nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="h2" id="title">الطبيب • إنشاء حساب</h2>
+        <p class="muted" id="subtitle">أدخل بياناتك للتحقق من ملفك الطبي.</p>
+      </div>
+
+      <div class="grid2">
+        <section class="card page">
+          <div class="tool__top">
+            <div class="icon icon--teal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 7h4M12 5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7 21h10a2 2 0 0 0 2-2v-5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span class="pill">طبيب</span>
+          </div>
+
+          <div class="divider"></div>
+
+          <form id="doctorForm" class="stack">
+            <label class="tiny muted">الاسم الكامل (كما في الترخيص)</label>
+            <input class="input" id="dName" placeholder="د. الاسم الكامل" autocomplete="name" required>
+
+            <label class="tiny muted">البريد الإلكتروني</label>
+            <input class="input" id="dEmail" placeholder="doctor@email.com" type="email" dir="ltr" autocomplete="email" required>
+
+            <label class="tiny muted">رقم الهاتف</label>
+            <input class="input" id="dPhone" placeholder="+970 5x xxx xxxx" dir="ltr" inputmode="tel" required>
+
+            <div class="divider"></div>
+
+            <label class="tiny muted">رقم ترخيص مزاولة المهنة</label>
+            <input class="input" id="dLicense" placeholder="رقم الترخيص / رقم التسجيل" required>
+
+            <label class="tiny muted">الجهة المانحة</label>
+            <input class="input" id="dAuthority" placeholder="وزارة الصحة / نقابة الأطباء" required>
+
+            <label class="tiny muted">الدولة / المدينة</label>
+            <input class="input" id="dLocation" placeholder="فلسطين، الخليل" required>
+
+            <label class="tiny muted">التخصص</label>
+            <input class="input" id="dSpec" placeholder="قلب، أنف وأذن وحنجرة، ..." required>
+
+            <label class="tiny muted">سنوات الخبرة</label>
+            <input class="input" id="dYears" placeholder="مثال: 5" inputmode="numeric" required>
+
+            <label class="tiny muted">اسم العيادة / المستشفى (اختياري)</label>
+            <input class="input" id="dWork" placeholder="مكان العمل (اختياري)" >
+
+            <div class="divider"></div>
+
+            <label class="tiny muted">كلمة السر</label>
+            <input class="input" id="dPass" placeholder="8 أحرف على الأقل" type="password" dir="ltr" autocomplete="new-password" required>
+
+            <label class="tiny muted">تأكيد كلمة السر</label>
+            <input class="input" id="dPass2" placeholder="أعد كتابة كلمة السر" type="password" dir="ltr" autocomplete="new-password" required>
+
+            <label class="tiny muted">ملاحظة للتحقق (اختياري)</label>
+            <textarea class="textarea" id="dNote" rows="3" placeholder="أي معلومات إضافية تساعد في التحقق…"></textarea>
+
+            <label class="checkline">
+              <input type="checkbox" id="dAgree" required>
+              <span class="muted">أؤكد أن المعلومات صحيحة، وأفهم أن التحقق مطلوب لتفعيل ميزات الأطباء.</span>
+            </label>
+
+            <div class="row">
+              <button class="btn btn--primary" type="submit" id="submitBtn">إرسال للتحقق</button>
+              <a class="btn btn--outline" href="/auth_doctor_ar?mode=login">تسجيل الدخول بدلاً من ذلك</a>
+            </div>
+
+            <div class="status" id="status" aria-live="polite"></div>
+          </form>
+        </section>
+
+        <aside class="card sub">
+          <h3 class="h3">التحقق من الطبيب</h3>
+          <p class="muted">نطلب هذه البيانات لنتأكد أن كل حساب طبيب حقيقي وموثوق.</p>
+          <div class="note">
+            <span class="note__spark"></span>
+            لاحقاً: رفع صورة الهوية والترخيص، رمز تحقق عبر الهاتف أو البريد، وموافقة من الإدارة.
+          </div>
+          <div class="divider"></div>
+          <div class="pill" style="display:inline-flex;">لماذا كل هذه الحقول؟</div>
+          <p class="muted" style="margin-top:10px;">لزيادة الثقة ومنع الحسابات الوهمية: رقم الترخيص، الجهة المانحة، الموقع، التخصص، وسنوات الخبرة.</p>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <span>© 2026 SPARK</span>
+      <span>صُنع بعناية <span class="footer__heart">♥</span> لصحة أفضل</span>
+    </div>
+  </footer>
+
+  <script src="Style/main.js"></script>
+</body>
+</html>

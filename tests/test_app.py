@@ -64,6 +64,7 @@ def main():
 
     # AI
     check("AI answers when signed in", "Initial guidance" in a.post("/api/ask", json={"message": "headache"}).get_json()["answer"])
+    check("AI answers in Arabic when asked", "إرشاد أولي" in a.post("/api/ask", json={"message": "صداع", "lang": "ar"}).get_json()["answer"])
     check("AI needs login", anon.post("/api/ask", json={"message": "hi"}).status_code == 401)
 
     # Login, logout, lockout
@@ -76,7 +77,13 @@ def main():
         anon.post("/api/auth/login", json={"email": "bob@x.com", "password": "bad"})
     check("locked after 5 failures", anon.post("/api/auth/login", json={"email": "bob@x.com", "password": "bobpass1234"}).status_code == 429)
     check("me endpoint", a.get("/api/auth/me").get_json()["user"]["email"] == "alice@x.com")
-    check("public pages load", all(anon.get(u).status_code == 200 for u in ["/auth_patient", "/auth_doctor", "/auth_institution", "/ar", "/Style/main.js"]))
+    public = ["/", "/ar", "/auth_patient", "/auth_doctor", "/auth_institution", "/auth_patient_ar",
+              "/auth_doctor_ar", "/auth_institution_ar", "/pain_3d", "/pain_3d_ar", "/Style/main.js", "/Style/main.css"]
+    check("public pages load (EN + AR)", all(anon.get(u).status_code == 200 for u in public))
+    r = anon.get("/record_ar")
+    check("Arabic record page sends anon to Arabic login", r.status_code == 302 and r.location.startswith("/auth_patient_ar?mode=login"))
+    check("Arabic AI page needs login", anon.get("/med_search_ar").status_code == 302)
+    check("record_ar loads when signed in", a.get("/record_ar").status_code == 200)
 
     for ok, name in results:
         print(("PASS  " if ok else "FAIL  ") + name)
