@@ -8,7 +8,8 @@ echo "== Pulling latest code"
 git pull --ff-only
 
 echo "== Rebuilding and restarting"
-docker compose -f deploy/compose.yaml up -d --build
+# --force-recreate: code is mounted from disk, so the app must restart to load it
+docker compose -f deploy/compose.yaml up -d --build --force-recreate
 
 echo "== Health check"
 for i in 1 2 3 4 5 6 7 8 9 10; do
