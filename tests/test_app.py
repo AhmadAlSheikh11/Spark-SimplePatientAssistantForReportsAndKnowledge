@@ -114,6 +114,7 @@ def main():
         sql.execute("DELETE FROM audit_log"); sql.commit()
     except sqlite3.DatabaseError:
         ok = ok and True
+        sql.rollback()
     else:
         ok = False
     check("audit log cannot be edited or deleted", ok)
@@ -253,6 +254,48 @@ def main():
           "access_granted" in acts and "access_revoked" in acts and log["items"][0]["doctor"] == "Dr Dana")
     check("history rows are this patient's only", log["total"] == sql.execute(
         "SELECT COUNT(*) FROM audit_log WHERE actor_id = ? AND action IN ('access_granted','access_revoked')", (alice_id,)).fetchone()[0])
+
+    # ---- Phase 2, step 4: doctor reads shared records and writes notes ----
+    alice_acct = sql.execute("SELECT patient_id FROM users WHERE email = 'alice@x.com'").fetchone()[0]
+    bob_acct = sql.execute("SELECT patient_id FROM users WHERE email = 'bob@x.com'").fetchone()[0]
+    check("no grant -> doctor sees no patients", d.get("/api/doctor/patients").get_json()["total"] == 0)
+    check("no grant -> record hidden (404)", d.get(f"/api/doctor/patients/{alice_acct}").status_code == 404)
+    check("no grant -> cannot open patient file", d.get(f"/files/{fid}").status_code == 404)
+    pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 30})
+    lst = d.get("/api/doctor/patients").get_json()
+    check("granted patient listed for doctor", lst["total"] == 1 and lst["items"][0]["account_id"] == alice_acct
+          and lst["items"][0]["files"] == 1)
+    rec = d.get(f"/api/doctor/patients/{alice_acct}").get_json()["patient"]
+    check("doctor reads symptoms and file list", rec["symptoms"] == "alice headache" and rec["files"][0]["url"] == f"/files/{fid}")
+    check("doctor can open the shared file", d.get(f"/files/{fid}").data == b"PDFDATA")
+    check("other patient's record stays hidden", d.get(f"/api/doctor/patients/{bob_acct}").status_code == 404)
+    check("doctor cannot change symptoms", d.post("/api/record/symptoms", json={"symptoms": "x"}).status_code == 403)
+    check("empty note rejected", d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "  "}).status_code == 400)
+    check("too-long note rejected", d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "x" * 2001}).status_code == 400)
+    r = d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "Rest, fluids. <script>x</script>"})
+    check("doctor adds a note", r.status_code == 200 and r.get_json()["notes"][0]["doctor"] == "Dr Dana")
+    check("cross-site note blocked", d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "y"},
+                                            headers={"Origin": "https://evil.example"}).status_code == 403)
+    mine = pa.get("/api/record").get_json()["record"]["notes"]
+    check("patient sees the doctor's note", len(mine) == 1 and mine[0]["text"].startswith("Rest, fluids."))
+    try:
+        sql.execute("UPDATE doctor_notes SET text = 'changed'"); sql.commit(); ok = False
+    except sqlite3.DatabaseError:
+        ok = True
+        sql.rollback()  # release the lock the failed write left behind
+    check("notes cannot be edited", ok)
+    acts = [x["action"] for x in pa.get("/api/patient/access-log").get_json()["items"]]
+    check("patient history shows views, file opens, notes", {"record_viewed", "file_viewed", "note_added"} <= set(acts))
+    pa.post(f"/api/patient/grants/{dana_id}/revoke")
+    check("after revoke: record, file, notes all blocked",
+          d.get(f"/api/doctor/patients/{alice_acct}").status_code == 404 and d.get(f"/files/{fid}").status_code == 404
+          and d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "z"}).status_code == 404
+          and d.get("/api/doctor/patients").get_json()["total"] == 0)
+    pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 7})
+    ad.post(f"/api/admin/doctors/{dana_id}/decision", json={"decision": "reject", "reason": "test"})
+    check("unverified doctor: patient list blocked", d.get("/api/doctor/patients").status_code == 403
+          and d.get(f"/api/doctor/patients/{alice_acct}").status_code == 404)
+    check("admin cannot open patient files", ad.get(f"/files/{fid}").status_code == 404)
 
     # Per-IP limits (last: they block this test IP)
     for i in range(5):

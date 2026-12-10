@@ -96,6 +96,20 @@ MIGRATIONS = [
     CREATE INDEX idx_grants_doctor ON access_grants(doctor_id, revoked_at, expires_at);
     CREATE INDEX idx_grants_patient ON access_grants(patient_id, granted_at)
     """,
+    # 5: doctor notes on a patient's record (phase 2, step 4). Medical notes are
+    # permanent: they can be added, never edited or deleted.
+    """
+    CREATE TABLE doctor_notes (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        doctor_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        text        TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+    );
+    CREATE INDEX idx_notes_patient ON doctor_notes(patient_id, id);
+    CREATE TRIGGER notes_no_update BEFORE UPDATE ON doctor_notes
+        BEGIN SELECT RAISE(ABORT, 'doctor_notes are permanent'); END
+    """,
 ]
 
 _db_path: Path | None = None

@@ -48,6 +48,46 @@
         <h3 class="h3">Your professional details</h3>
         <dl class="kv" id="docDetails"></dl>
       </section>
+      <section class="card page reveal" id="patientsCard" style="margin-top:16px;" hidden>
+        <h3 class="h3">My patients <span class="pill" id="patientCount">0</span></h3>
+        <p class="muted">Patients who shared their record with you. Access ends automatically.</p>
+        <div class="doc-grid" id="patientList" aria-live="polite"></div>
+        <div class="pager" id="patientPager" hidden>
+          <button class="btn btn--outline" data-page="prev">Previous</button>
+          <span class="tiny muted" data-page-label></span>
+          <button class="btn btn--outline" data-page="next">Next</button>
+        </div>
+      </section>
+
+      <section class="card page chart" id="patientView" style="margin-top:16px;" hidden>
+        <div class="page__head">
+          <div>
+            <h3 class="h3" id="pvName"></h3>
+            <p class="tiny muted"><span class="id" id="pvId"></span> <span id="pvUntil"></span></p>
+          </div>
+          <button class="btn btn--soft" id="pvBack">← All patients</button>
+        </div>
+        <div class="divider"></div>
+        <div class="grid2">
+          <div>
+            <h4 class="h3">Symptoms</h4>
+            <div class="note chart__sym" id="pvSymptoms"></div>
+            <h4 class="h3" style="margin-top:14px;">Files</h4>
+            <div class="files" id="pvFiles"></div>
+          </div>
+          <div>
+            <h4 class="h3">Add a note</h4>
+            <form class="stack" id="noteForm">
+              <textarea class="textarea" id="noteText" rows="4" maxlength="2000" placeholder="Write a clear note for the patient and other doctors (max 2000 characters)."></textarea>
+              <div class="row"><button class="btn btn--primary" type="submit" id="noteBtn">Add note</button></div>
+              <div class="status" id="noteStatus" aria-live="polite"></div>
+              <p class="tiny muted">Notes are permanent and signed with your name. The patient can read them.</p>
+            </form>
+            <h4 class="h3" style="margin-top:14px;">Medical notes</h4>
+            <div class="timeline" id="pvNotes"></div>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 

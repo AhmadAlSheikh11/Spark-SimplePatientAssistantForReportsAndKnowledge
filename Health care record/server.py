@@ -71,6 +71,8 @@ import doctors  # noqa: E402  (needs the database set up first)
 app.register_blueprint(doctors.bp)
 import sharing  # noqa: E402
 app.register_blueprint(sharing.bp)
+import care  # noqa: E402
+app.register_blueprint(care.bp)
 
 
 # ---------------- Optional OpenAI ----------------
@@ -144,6 +146,7 @@ def record_payload(user) -> dict:
     ).fetchall()
     return {
         "patient_id": user["patient_id"],
+        "notes": care.notes_for(user["id"]),
         "symptoms": rec["symptoms"] if rec else "",
         "updated_at": rec["updated_at"] if rec else "",
         "files": [
@@ -241,20 +244,27 @@ def images_files(filename):
     return send_from_directory(IMAGES_DIR, filename)
 
 
-# ---------------- Uploaded files (owner only) ----------------
+# ---------------- Uploaded files (owner, or a doctor the owner shared with) ----------------
 @app.get("/files/<int:file_id>")
 def get_file(file_id):
     user = current_user()
     if not user:
         abort(401)
-    f = db.get_db().execute(
-        "SELECT * FROM files WHERE id = ? AND user_id = ?", (file_id, user["id"])
+    con = db.get_db()
+    f = con.execute(
+        "SELECT f.*, u.patient_id AS owner_account FROM files f JOIN users u ON u.id = f.user_id WHERE f.id = ?",
+        (file_id,),
     ).fetchone()
     if not f:
         abort(404)
-    audit("file_download", user["id"], user["id"], f["original"])
+    if f["user_id"] == user["id"]:
+        audit("file_download", user["id"], user["id"], f["original"])
+    elif user["role"] == "doctor" and care.is_verified(user) and sharing.has_access(user["id"], f["user_id"]):
+        audit("file_viewed", user["id"], f["user_id"], f["original"])
+    else:
+        abort(404)  # same answer as a missing file: no hint that it exists
     return send_from_directory(
-        UPLOADS_DIR / user["patient_id"] / "files",
+        UPLOADS_DIR / f["owner_account"] / "files",
         f["stored_name"],
         download_name=f["original"],
     )

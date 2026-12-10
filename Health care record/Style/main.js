@@ -92,6 +92,10 @@
     "Too many new accounts from this network. Try again later.": "تم إنشاء حسابات كثيرة من هذه الشبكة. حاول لاحقاً.",
     "Choose 7, 30 or 90 days.": "اختر 7 أو 30 أو 90 يوماً.",
     "Nothing to revoke.": "لا يوجد إذن لسحبه.",
+    "No access to this patient.": "لا تملك إذناً لهذا المريض.",
+    "Write the note first.": "اكتب الملاحظة أولاً.",
+    "Note is too long (max 2000 characters).": "الملاحظة طويلة جداً (2000 حرف كحد أقصى).",
+    "Your account is not verified yet.": "حسابك لم يُوثّق بعد.",
   };
   function translateError(msg) {
     if (!isAR || !msg) return msg;
@@ -119,6 +123,18 @@
     if (cls) e.className = cls;
     if (text !== undefined && text !== null) e.textContent = String(text);
     return e;
+  }
+
+  // Renders doctor notes as a timeline (text only, never HTML).
+  function renderNotes(box, notes, newestIsNew) {
+    if (!box) return;
+    box.replaceChildren(...(notes || []).map((n, i) => {
+      const item = el("article", "tl" + (newestIsNew && i === 0 ? " is-new" : ""));
+      item.style.setProperty("--i", i);
+      const who = [n.doctor, n.specialty].filter(Boolean).join(" • ");
+      item.append(el("div", "tl__meta", `${who} — ${n.created_at.replace("T", " ")}`), el("div", "tl__text", n.text));
+      return item;
+    }));
   }
 
   function shakeInputs(form) {
@@ -247,6 +263,7 @@
         patientIdEl.textContent = rec.patient_id || "—";
         if (symptomsEl) symptomsEl.value = rec.symptoms || "";
         renderFiles(rec.files || []);
+        renderNotes(document.getElementById("myNotes"), rec.notes);
         setStatus("");
       } catch (e) {
         setStatus(String(e.message || e), "error");
@@ -582,12 +599,109 @@
       if (profile.status === "rejected" && profile.reject_reason) {
         reason.textContent = S.reason + profile.reject_reason; reason.hidden = false;
       }
+      if (profile.status === "approved") patients();
       const dl = document.getElementById("docDetails");
       Object.entries(S.keys).forEach(([k, label]) => {
         if (!profile[k] && profile[k] !== 0) return;
         dl.append(el("dt", "", label), el("dd", "", k === "submitted_at" ? profile[k].replace("T", " ") : profile[k]));
       });
     }).catch((err) => { document.getElementById("statusTitle").textContent = String(err.message || err); });
+
+    // ---- Verified doctors: patients who shared their record ----
+    function patients() {
+      const P = isAR ? {
+        until: "الإذن حتى ", files: "ملفات", notes: "ملاحظات", updated: "آخر تحديث: ", none: "لم يشارك أي مريض سجله معك بعد.",
+        noSym: "لم يكتب المريض أعراضاً بعد.", noFiles: "لا توجد ملفات.", noNotes: "لا توجد ملاحظات بعد.", added: "تمت إضافة الملاحظة.",
+        page: (p, n) => `صفحة ${p} من ${n}`,
+      } : {
+        until: "Access until ", files: "files", notes: "notes", updated: "Updated: ", none: "No patient has shared their record with you yet.",
+        noSym: "The patient has not written symptoms yet.", noFiles: "No files.", noNotes: "No notes yet.", added: "Note added.",
+        page: (p, n) => `Page ${p} of ${n}`,
+      };
+      const listCard = document.getElementById("patientsCard");
+      const view = document.getElementById("patientView");
+      const list = document.getElementById("patientList");
+      let current = null;
+      listCard.hidden = false;
+      document.getElementById("pvNotes").dataset.empty = P.noNotes;
+
+      async function loadList(pg = 1) {
+        const data = await api(`/api/doctor/patients?page=${pg}`);
+        document.getElementById("patientCount").textContent = data.total;
+        list.replaceChildren(...(data.items.length ? data.items.map((p, i) => {
+          const tile = el("button", "doc-tile patient-tile");
+          tile.type = "button";
+          tile.style.setProperty("--i", i);
+          const top = el("div", "doc-tile__top");
+          const who = el("div");
+          who.append(el("div", "doc__name", p.name), el("span", "tiny muted", p.account_id));
+          top.append(el("div", "avatar", (p.name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()), who);
+          const counts = el("div", "counts");
+          counts.append(el("span", "pill", `${p.files} ${P.files}`), el("span", "pill", `${p.notes} ${P.notes}`));
+          tile.append(top, counts, el("div", "tiny muted", P.until + p.expires_at.slice(0, 10)));
+          if (p.updated_at) tile.append(el("div", "tiny muted", P.updated + p.updated_at.replace("T", " ")));
+          tile.addEventListener("click", () => open(p.account_id));
+          return tile;
+        }) : [el("div", "empty", P.none)]));
+        const pager = document.getElementById("patientPager");
+        pager.hidden = data.pages <= 1;
+        pager.querySelector("[data-page-label]").textContent = P.page(data.page, data.pages);
+        pager.querySelector("[data-page='prev']").onclick = () => loadList(data.page - 1);
+        pager.querySelector("[data-page='next']").onclick = () => loadList(data.page + 1);
+        pager.querySelector("[data-page='prev']").disabled = data.page <= 1;
+        pager.querySelector("[data-page='next']").disabled = data.page >= data.pages;
+      }
+
+      async function open(accountId) {
+        try {
+          const { patient } = await api(`/api/doctor/patients/${encodeURIComponent(accountId)}`);
+          current = accountId;
+          document.getElementById("pvName").textContent = patient.name;
+          document.getElementById("pvId").textContent = patient.account_id;
+          document.getElementById("pvUntil").textContent = P.until + patient.access_until.slice(0, 10);
+          document.getElementById("pvSymptoms").textContent = patient.symptoms || P.noSym;
+          const files = document.getElementById("pvFiles");
+          files.replaceChildren(...(patient.files.length ? patient.files.map((f) => {
+            const a = el("a", "file-item");
+            a.href = f.url; a.target = "_blank"; a.rel = "noopener";
+            a.append(el("span", "", f.original), el("span", "", formatSize(f.size)));
+            return a;
+          }) : [el("div", "tiny muted", P.noFiles)]));
+          renderNotes(document.getElementById("pvNotes"), patient.notes);
+          listCard.hidden = true; view.hidden = false;
+          view.style.animation = "none"; void view.offsetWidth; view.style.animation = "";
+          view.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (err) {
+          alert(String(err.message || err));
+          loadList();
+        }
+      }
+
+      document.getElementById("pvBack").addEventListener("click", () => {
+        view.hidden = true; listCard.hidden = false; current = null; loadList();
+      });
+
+      document.getElementById("noteForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("noteBtn");
+        const box = document.getElementById("noteText");
+        const status = document.getElementById("noteStatus");
+        try {
+          btn.classList.add("is-loading");
+          const { notes } = await api(`/api/doctor/patients/${encodeURIComponent(current)}/notes`, { text: box.value.trim() });
+          box.value = "";
+          renderNotes(document.getElementById("pvNotes"), notes, true);
+          flash(status, P.added, "ok");
+        } catch (err) {
+          flash(status, String(err.message || err), "error");
+          box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+        } finally {
+          btn.classList.remove("is-loading");
+        }
+      });
+
+      loadList();
+    }
   })();
 
   // ---------------- Admin panel: doctor review + audit log ----------------
