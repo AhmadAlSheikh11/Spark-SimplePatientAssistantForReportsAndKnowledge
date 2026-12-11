@@ -13,7 +13,10 @@ if docker ps --format '{{.Names}}' | grep -qx spark; then
   docker exec spark python -c "import sqlite3; s=sqlite3.connect('/data/spark.db'); d=sqlite3.connect('/data/spark-backup.db'); s.backup(d); d.close(); s.close()"
 fi
 
-tar -czf "$HOME/backups/$KIND-$STAMP.tar.gz" -C "$HOME/spark-data" \
-  --exclude=spark.db --exclude=spark.db-wal --exclude=spark.db-shm .
+# tar exits 1 when a file changed while it was read (here: SQLite's own -wal/-shm
+# files appearing in the folder, which are excluded anyway). That is a warning,
+# not a failure; any other non-zero code still stops the script.
+tar -czf "$HOME/backups/$KIND-$STAMP.tar.gz" -C "$HOME/spark-data" --warning=no-file-changed \
+  --exclude=spark.db --exclude=spark.db-wal --exclude=spark.db-shm . || [ $? -eq 1 ]
 ls -1t "$HOME"/backups/"$KIND"-*.tar.gz | tail -n +15 | xargs -r rm -f
 echo "Backup written: $HOME/backups/$KIND-$STAMP.tar.gz"
