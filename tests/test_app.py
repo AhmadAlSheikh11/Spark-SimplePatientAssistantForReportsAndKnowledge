@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT / "Health care record"))
 
 from server import app  # noqa: E402
 import ai  # noqa: E402
+import assistant  # noqa: E402
+import json  # noqa: E402
 
 results = []
 
@@ -67,7 +69,7 @@ def main():
     check("old /uploads route gone", anon.get(f"/uploads/{ua['patient_id']}/record.json").status_code == 404)
 
     # AI
-    ai_checks(a, anon)
+    ai_checks(a, b, anon, ua)
 
     # Login, logout, lockout
     a.post("/api/auth/logout")
@@ -352,7 +354,9 @@ def main():
     acts = {row[0] for row in sql.execute("SELECT action FROM audit_log")}
     check("institution actions audited", {"institution_approved", "institution_rejected", "member_invited", "member_joined",
                                           "member_left", "member_removed"} <= acts)
-    check("admin summary counts institutions", "institutions" in ad.get("/api/admin/summary").get_json())
+    summary = ad.get("/api/admin/summary").get_json()
+    check("admin summary counts institutions", "institutions" in summary)
+    check("admin summary shows AI budget and spending", {"budget", "spent", "questions_today"} <= set(summary["ai"]))
 
     # Per-IP limits (last: they block this test IP)
     for i in range(5):
@@ -371,58 +375,208 @@ def main():
     return 0 if passed == len(results) else 1
 
 
-def ai_checks(a, anon):
+def ask(client, message, **kw):
+    return client.post("/api/ai/ask", json={"message": message, **kw})
+
+
+def read_stream(resp):
+    events = []
+    for block in resp.get_data(as_text=True).split("\n\n"):
+        if block.startswith("data: "):
+            events.append(json.loads(block[6:]))
+    return events
+
+
+def ai_checks(a, b, anon, ua):
+    import sqlite3
+    import manage
     fake = ai.provider
-    r = a.post("/api/ask", json={"message": "headache"}).get_json()
-    check("AI answers when signed in", r["source"] == "ai" and r["answer"].startswith("[fake AI]"))
-    check("AI needs login", anon.post("/api/ask", json={"message": "hi"}).status_code == 401)
-    check("AI rejects an empty message", a.post("/api/ask", json={"message": "  "}).status_code == 400)
-    check("healthz reports AI on", app.test_client().get("/healthz").get_json()["ai"] == "on")
+    sql = sqlite3.connect(Path(os.environ["SPARK_DATA_DIR"]) / "spark.db")
+    sql.row_factory = sqlite3.Row
+    alice_id = sql.execute("SELECT id FROM users WHERE patient_id = ?", (ua["patient_id"],)).fetchone()[0]
+    assistant.IP_ASKS_PER_MINUTE = 1000  # the per-IP limit is tested at the end
 
-    # Provider failures fall back to the rule-based answer; the site keeps working
+    check("AI page loads for a patient (EN + AR)", a.get("/med_search").status_code == 200 and a.get("/med_search_ar").status_code == 200)
+    check("AI script is served", anon.get("/Style/assistant.js").status_code == 200)
+    check("AI state needs login", anon.get("/api/ai/state").status_code == 401)
+    check("AI ask needs login", ask(anon, "hi").status_code == 401)
+
+    # No budget yet: the owner has not added money, so no AI call is made
+    st = a.get("/api/ai/state").get_json()
+    check("no budget -> service no_budget", st["service"] == "no_budget")
+    calls = len(fake.calls)
+    r = ask(a, "headache").get_json()
+    check("no budget -> fallback answer, provider not called",
+          r["source"] == "fallback" and "Initial guidance" in r["answer"] and len(fake.calls) == calls)
+    check("healthz reports no_budget", anon.get("/healthz").get_json()["ai"] == "no_budget")
+
+    manage.ai_budget("set", "5")
+    check("manage.py ai-budget set 5", sql.execute("SELECT value FROM app_settings").fetchone()[0] == "5.0")
+    manage.ai_budget("add", "2.5")
+    check("manage.py ai-budget add 2.5", sql.execute("SELECT value FROM app_settings").fetchone()[0] == "7.5")
+    manage.ai_budget("set", "5")
+    check("budget change audited", sql.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'ai_budget_changed'").fetchone()[0] == 3)
+
+    # A real (fake-provider) answer, saved in a new conversation
+    r = ask(a, "I have a headache", symptoms="tired for a week").get_json()
+    cid = r["conversation"]["id"]
+    check("AI answers with budget set", r["source"] == "ai" and r["answer"].startswith("**Demo answer**"))
+    check("conversation created with the question as title", r["conversation"]["title"] == "I have a headache")
+    check("tokens counted in the daily allowance", r["quota"]["used"] > 0 and r["quota"]["plan"] == "free")
+    check("cost recorded", sql.execute("SELECT SUM(cost_usd) FROM ai_usage").fetchone()[0] > 0)
+    system, msgs = fake.calls[-1]
+    sent = system + json.dumps(msgs, ensure_ascii=False)
+    check("patient notes wrapped as data", "<patient_notes>\ntired for a week\n</patient_notes>" in msgs[-1]["content"])
+    check("name, email and account ID never sent to the AI",
+          "Alice" not in sent and "alice@x.com" not in sent.lower() and ua["patient_id"] not in sent)
+    check("question text not in the audit log",
+          not sql.execute("SELECT 1 FROM audit_log WHERE detail LIKE '%headache%'").fetchone())
+
+    r = ask(a, "And what about sleep?", conversation_id=cid).get_json()
+    check("follow-up stays in the same conversation", r["conversation"]["id"] == cid)
+    check("follow-up sends the earlier question and answer", len(fake.calls[-1][1]) == 3
+          and fake.calls[-1][1][0]["content"] == "I have a headache")
+    conv = a.get(f"/api/ai/conversations/{cid}").get_json()
+    check("conversation has 4 saved messages", [m["role"] for m in conv["messages"]] == ["user", "assistant", "user", "assistant"])
+    check("conversation listed in state", a.get("/api/ai/state").get_json()["conversations"][0]["id"] == cid)
+
+    # Privacy between patients
+    check("another patient cannot read the conversation", b.get(f"/api/ai/conversations/{cid}").status_code == 404)
+    check("another patient cannot continue it", ask(b, "hi", conversation_id=cid).status_code == 404)
+    check("another patient cannot delete it", b.post(f"/api/ai/conversations/{cid}/delete").status_code == 404)
+    check("conversation id must be a number", ask(a, "hi", conversation_id="1 OR 1=1").status_code == 404)
+
+    # Input limits
+    check("empty question rejected", ask(a, "   ").status_code == 400)
+    check("too long question rejected", ask(a, "x" * 2001).status_code == 400)
+
+    # Emergencies are flagged by the server, in English and Arabic
+    for text in ["I have chest pain and sweating", "I want to kill myself", "عندي وجع بصدري", "ألم في الصدر من ساعة",
+                 "أبي مغمى عليه وما بيرد", "بدي اموت", "she is having a seizure"]:
+        if not assistant.detect_emergency(text):
+            check(f"emergency detected: {text}", False)
+    check("emergency words detected (EN + AR)", True)
+    check("ordinary symptoms are not emergencies",
+          not any(assistant.detect_emergency(t) for t in ["I have a headache", "عندي صداع خفيف", "sore throat", "كحة وزكام"]))
+    r = ask(a, "عندي ألم في الصدر", lang="ar").get_json()
+    check("emergency answer carries the Arabic alert with 101", r["emergency"] and "101" in r["emergency_text"])
+    check("emergency flagged in the audit log",
+          sql.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'ai_ask' AND detail = 'emergency'").fetchone()[0] == 1)
+
+    # Streaming
+    resp = ask(a, "stream please", stream=True, conversation_id=cid)
+    events = read_stream(resp)
+    kinds = [e["type"] for e in events]
+    done = events[-1]
+    check("stream is text/event-stream, not buffered by Nginx",
+          resp.mimetype == "text/event-stream" and resp.headers.get("X-Accel-Buffering") == "no")
+    check("stream sends start, pieces, done", kinds[0] == "start" and kinds[-1] == "done" and kinds.count("delta") > 3)
+    check("streamed pieces add up to the saved answer",
+          "".join(e["text"] for e in events if e["type"] == "delta").strip() == done["message"]["content"])
+
+    # Provider failures
+    used_before = sql.execute("SELECT COUNT(*) FROM ai_usage").fetchone()[0]
     fake.fail_with = "error"
-    r = a.post("/api/ask", json={"message": "headache"}).get_json()
-    check("provider error -> English fallback", r["source"] == "fallback" and "Initial guidance" in r["answer"])
-    r = a.post("/api/ask", json={"message": "صداع", "lang": "ar"}).get_json()
-    check("provider error -> Arabic fallback", r["source"] == "fallback" and "إرشاد أولي" in r["answer"])
+    r = ask(a, "headache").get_json()
+    check("provider error -> fallback with notice", r["source"] == "fallback" and r["notice"] == "unavailable")
+    check("failed call uses no tokens", sql.execute("SELECT COUNT(*) FROM ai_usage").fetchone()[0] == used_before)
+    r = ask(a, "صداع", lang="ar").get_json()
+    check("provider error -> Arabic fallback", "إرشاد أولي" in r["answer"])
     fake.fail_with = None
+    fake.fail_after = 3
+    events = read_stream(ask(a, "cut me off", stream=True))
+    check("cut-off stream keeps the part shown", events[-1]["message"]["source"] == "interrupted"
+          and events[-1]["message"]["content"] != "")
+    check("cut-off stream still counts tokens", sql.execute("SELECT COUNT(*) FROM ai_usage").fetchone()[0] == used_before + 1)
+    fake.fail_after = None
 
-    # Off switch
+    # Off switch and busy slots
     ai.enabled = False
-    r = a.post("/api/ask", json={"message": "headache"}).get_json()
-    check("AI switched off -> fallback, no provider call", r["source"] == "fallback")
-    check("healthz reports AI off", app.test_client().get("/healthz").get_json()["ai"] == "off")
+    check("AI switched off -> fallback", ask(a, "headache").get_json()["source"] == "fallback")
+    check("healthz reports off", anon.get("/healthz").get_json()["ai"] == "off")
     ai.enabled = True
-
-    # Concurrency cap: when every slot is taken, answer at once instead of queueing
     old_slots = ai._slots
     ai._slots = threading.BoundedSemaphore(1)
     ai._slots.acquire()
     calls = len(fake.calls)
-    r = a.post("/api/ask", json={"message": "headache"}).get_json()
-    check("all AI slots busy -> fallback without calling the provider", r["source"] == "fallback" and len(fake.calls) == calls)
+    r = ask(a, "headache").get_json()
+    check("all AI slots busy -> answer at once, provider not called", r["notice"] == "busy" and len(fake.calls) == calls)
     ai._slots.release()
     ai._slots = old_slots
 
-    # Real provider, with a stand-in client (no network): reads text, skips thinking, handles refusal
+    # Daily allowance per patient
+    q = a.get("/api/ai/state").get_json()["quota"]
+    sql.execute("INSERT INTO ai_usage (user_id, day, input_tokens, output_tokens, cost_usd, model, at) VALUES (?, ?, ?, 0, 0, 'x', 'now')",
+                (alice_id, assistant.utc_day(), assistant.DAILY_TOKENS["free"]))
+    sql.commit()
+    calls = len(fake.calls)
+    r = ask(a, "headache")
+    check("free allowance used up -> 429 daily_limit, provider not called",
+          r.status_code == 429 and r.get_json()["code"] == "daily_limit" and len(fake.calls) == calls)
+    check("limit response carries the quota and reset time",
+          r.get_json()["quota"]["remaining"] == 0 and 0 < r.get_json()["quota"]["resets_in"] <= 86400)
+    check("deleting conversations does not give tokens back",
+          a.post(f"/api/ai/conversations/{cid}/delete").status_code == 200
+          and a.get(f"/api/ai/conversations/{cid}").status_code == 404
+          and a.get("/api/ai/state").get_json()["quota"]["remaining"] == 0)
+    check("deletion audited", sql.execute("SELECT 1 FROM audit_log WHERE action = 'ai_conversation_deleted'").fetchone())
+
+    # Plus comes only from the server, never from the sign-up form
+    sql.execute("UPDATE users SET plan = 'plus_yearly' WHERE email = 'bob@x.com'")  # what the sign-up form can set
+    sql.commit()
+    check("choosing Plus at sign-up does not unlock Plus", b.get("/api/ai/state").get_json()["quota"]["plan"] == "free")
+    manage.grant_plus(ua["patient_id"], "30")
+    q = a.get("/api/ai/state").get_json()["quota"]
+    check("manage.py grant-plus unlocks the bigger allowance", q["plan"] == "plus" and q["limit"] == assistant.DAILY_TOKENS["plus"])
+    check("Plus patient can ask again", ask(a, "headache").get_json()["source"] == "ai")
+    manage.revoke_plus(ua["patient_id"])
+    check("manage.py revoke-plus returns to free", a.get("/api/ai/state").get_json()["quota"]["plan"] == "free")
+    check("Plus changes audited", sql.execute(
+        "SELECT COUNT(*) FROM audit_log WHERE action IN ('plus_granted', 'plus_revoked')").fetchone()[0] == 2)
+
+    # Site budget used up: everyone gets the fallback, and nobody is blocked by the daily limit
+    manage.ai_budget("set", "0.000001")
+    calls = len(fake.calls)
+    r = ask(a, "headache")
+    check("budget used up -> fallback for all, no AI call",
+          r.status_code == 200 and r.get_json()["source"] == "fallback" and len(fake.calls) == calls)
+    manage.ai_budget("set", "5")
+
+    # Real provider with a stand-in client (no network): text only, usage, refusal
     real = ai.AnthropicProvider("test-key")
     check("no key -> provider not configured", not ai.AnthropicProvider("").configured())
-    def fake_client(stop_reason, blocks):
-        resp = SimpleNamespace(stop_reason=stop_reason, content=blocks, model="claude-haiku-5-5",
-                               usage=SimpleNamespace(input_tokens=1000, output_tokens=400))
-        return SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: resp))
-    real._client = fake_client("end_turn", [SimpleNamespace(type="thinking", thinking=""),
-                                            SimpleNamespace(type="text", text=" Drink water. ")])
-    reply = real.ask("sys", [{"role": "user", "content": "q"}])
-    check("real provider returns only the text", reply.text == "Drink water.")
+
+    class FakeStream:
+        def __init__(self, stop_reason, blocks):
+            self.text_stream = iter([b.text for b in blocks if b.type == "text"])
+            self.final = SimpleNamespace(stop_reason=stop_reason, content=blocks, model="claude-haiku-5-5",
+                                         usage=SimpleNamespace(input_tokens=1000, output_tokens=400))
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get_final_message(self): return self.final
+
+    def stand_in(stop_reason, blocks):
+        return SimpleNamespace(messages=SimpleNamespace(stream=lambda **kw: FakeStream(stop_reason, blocks)))
+
+    real._client = stand_in("end_turn", [SimpleNamespace(type="thinking", thinking=""),
+                                         SimpleNamespace(type="text", text=" Drink water. ")])
+    events = list(real.stream("sys", [{"role": "user", "content": "q"}]))
+    reply = events[-1][1]
+    check("real provider streams only the text", [e[1] for e in events[:-1]] == [" Drink water. "] and reply.text == "Drink water.")
     check("cost is computed from tokens", abs(reply.cost_usd() - (1000 * 0.10 + 400 * 0.50) / 1e6) < 1e-12)
-    real._client = fake_client("refusal", [])
+    real._client = stand_in("refusal", [])
     try:
-        real.ask("sys", [{"role": "user", "content": "q"}])
+        list(real.stream("sys", [{"role": "user", "content": "q"}]))
         refused = False
     except ai.AIUnavailable as e:
         refused = e.reason == "refused"
     check("refusal -> AIUnavailable(refused)", refused)
+
+    # Per-IP flood limit (last: it blocks this test IP for a minute)
+    assistant.IP_ASKS_PER_MINUTE = sql.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'ai_ask'").fetchone()[0]
+    check("too many questions from one IP -> 429", ask(b, "hi").status_code == 429)
+    assistant.IP_ASKS_PER_MINUTE = 1000
+    sql.close()
 
 
 if __name__ == "__main__":

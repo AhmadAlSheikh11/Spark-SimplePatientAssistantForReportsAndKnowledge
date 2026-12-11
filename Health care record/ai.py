@@ -1,7 +1,8 @@
 # ai.py: the only place that talks to the AI provider (Anthropic Claude).
 #
-# The rest of the app calls ask(system, messages) and gets a Reply back, or an
-# AIUnavailable error, in which case it shows the rule-based fallback answer.
+# The rest of the app opens a stream with open_stream(system, messages) and reads
+# ("text", chunk) events, then one ("done", Reply). Any problem raises
+# AIUnavailable, and the caller shows the rule-based fallback answer instead.
 # Nothing here touches the database or knows who the patient is.
 #
 # Environment variables (production: ~/spark-deploy/.env):
@@ -13,6 +14,7 @@
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass
 
 log = logging.getLogger("spark.ai")
@@ -37,8 +39,17 @@ class Reply:
     model: str
 
     def cost_usd(self) -> float:
-        price_in, price_out = PRICES.get(self.model, (0.0, 0.0))
-        return (self.input_tokens * price_in + self.output_tokens * price_out) / 1_000_000
+        return cost_usd(self.model, self.input_tokens, self.output_tokens)
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    price_in, price_out = PRICES.get(model, PRICES["claude-haiku-5-5"])
+    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+
+
+def estimate_tokens(text: str) -> int:
+    """Rough count for when the provider gives no usage (a stream cut off midway)."""
+    return len(text) // 3 + 1
 
 
 class AIUnavailable(Exception):
@@ -56,23 +67,41 @@ class FakeProvider:
     name = "fake"
 
     def __init__(self):
-        self.fail_with = None   # set to a reason to make the next calls fail
-        self.calls = []         # (system, messages) of every call, for tests
+        self.fail_with = None    # a reason: fail before any text
+        self.fail_after = None   # a number: fail after this many chunks
+        self.delay = float(os.getenv("SPARK_AI_FAKE_DELAY", "0"))  # seconds per chunk, to see streaming locally
+        self.calls = []          # (system, messages) of every call, for tests
 
     def configured(self) -> bool:
         return True
 
-    def ask(self, system: str, messages: list) -> Reply:
+    def stream(self, system: str, messages: list):
         self.calls.append((system, messages))
         if self.fail_with:
             raise AIUnavailable(self.fail_with)
         question = messages[-1]["content"]
-        return Reply(
-            text=f"[fake AI] General information about: {question[:80]}",
-            input_tokens=(len(system) + sum(len(m["content"]) for m in messages)) // 4,
-            output_tokens=20,
-            model=MODEL,
+        if "<question>" in question:
+            question = question.split("<question>")[-1].split("</question>")[0].strip()
+        text = (
+            "**Demo answer** (fake AI, no real model).\n\n"
+            f"You asked about: {question[-120:]}\n\n"
+            "- This is general information only.\n"
+            "- A real answer will come from Claude once the API key is set.\n\n"
+            "Questions for you:\n1. How long has this been going on?\n2. Any fever?"
         )
+        chunks = [w + " " for w in text.split(" ")]
+        for i, chunk in enumerate(chunks):
+            if self.fail_after is not None and i >= self.fail_after:
+                raise AIUnavailable("error")
+            if self.delay:
+                time.sleep(self.delay)
+            yield ("text", chunk)
+        yield ("done", Reply(
+            text=text,
+            input_tokens=estimate_tokens(system + "".join(m["content"] for m in messages)),
+            output_tokens=estimate_tokens(text),
+            model=MODEL,
+        ))
 
 
 class AnthropicProvider:
@@ -96,16 +125,19 @@ class AnthropicProvider:
                 )
             return self._client
 
-    def ask(self, system: str, messages: list) -> Reply:
+    def stream(self, system: str, messages: list):
         import anthropic
         try:
-            resp = self._get_client().messages.create(
+            with self._get_client().messages.stream(
                 model=MODEL,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 system=system,
                 messages=messages,
                 output_config={"effort": EFFORT},
-            )
+            ) as s:
+                for text in s.text_stream:
+                    yield ("text", text)
+                final = s.get_final_message()
         except anthropic.AuthenticationError:
             log.error("AI: the API key was rejected")
             raise AIUnavailable("error")
@@ -119,17 +151,17 @@ class AnthropicProvider:
             log.warning("AI: could not reach the provider")
             raise AIUnavailable("error")
 
-        if resp.stop_reason == "refusal":
+        if final.stop_reason == "refusal":
             raise AIUnavailable("refused")
-        text = "".join(b.text for b in resp.content if b.type == "text").strip()
+        text = "".join(b.text for b in final.content if b.type == "text").strip()
         if not text:
             raise AIUnavailable("error")
-        return Reply(
+        yield ("done", Reply(
             text=text,
-            input_tokens=resp.usage.input_tokens,
-            output_tokens=resp.usage.output_tokens,
-            model=resp.model or MODEL,
-        )
+            input_tokens=final.usage.input_tokens,
+            output_tokens=final.usage.output_tokens,
+            model=final.model or MODEL,
+        ))
 
 
 def _make_provider():
@@ -144,20 +176,43 @@ _slots = threading.BoundedSemaphore(int(os.getenv("SPARK_AI_MAX_CONCURRENT", "4"
 
 
 def status() -> str:
-    """For /healthz: "on", "off" (switched off) or "no_key"."""
+    """The local setting: "on", "off" (switched off) or "no_key"."""
     if not enabled:
         return "off"
     return "on" if provider.configured() else "no_key"
 
 
-def ask(system: str, messages: list) -> Reply:
-    """messages: [{"role": "user"|"assistant", "content": str}, ...], last one from the user."""
+class Stream:
+    """One AI answer in progress. Holds a concurrency slot until closed."""
+
+    def __init__(self, events):
+        self._events = events
+        self._closed = False
+
+    def __iter__(self):
+        try:
+            yield from self._events
+        finally:
+            self.close()
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            self._events.close()
+            _slots.release()
+
+
+def open_stream(system: str, messages: list) -> Stream:
+    """messages: [{"role": "user"|"assistant", "content": str}, ...], last one from the user.
+    Raises AIUnavailable at once when the AI is off or every slot is busy.
+    The caller must iterate the stream to the end or call close()."""
     if status() != "on":
         raise AIUnavailable("disabled")
     # Never queue: a slow provider must not tie up every thread of the site.
     if not _slots.acquire(blocking=False):
         raise AIUnavailable("busy")
     try:
-        return provider.ask(system, messages)
-    finally:
+        return Stream(provider.stream(system, messages))
+    except Exception:
         _slots.release()
+        raise

@@ -3,7 +3,13 @@
 # On the server:
 #   docker exec -it spark python /app/manage.py create-admin
 #   docker exec -it spark python /app/manage.py list-admins
+#   docker exec -it spark python /app/manage.py ai-budget              (show budget and spending)
+#   docker exec -it spark python /app/manage.py ai-budget add 5        (after buying $5 of credit)
+#   docker exec -it spark python /app/manage.py ai-budget set 5
+#   docker exec -it spark python /app/manage.py grant-plus <account-id> <days>
+#   docker exec -it spark python /app/manage.py revoke-plus <account-id>
 import getpass
+from datetime import datetime, timedelta
 import os
 import sqlite3
 import sys
@@ -64,9 +70,74 @@ def list_admins():
         print(*row, sep="  |  ")
 
 
-COMMANDS = {"create-admin": create_admin, "list-admins": list_admins}
+def ai_budget(action="show", amount=None):
+    """The AI budget is money the owner chose to spend. It never refills by itself."""
+    con = connect()
+    row = con.execute("SELECT value FROM app_settings WHERE key = 'ai_budget_usd'").fetchone()
+    budget = float(row[0]) if row else 0.0
+    spent = con.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage").fetchone()[0]
+    if action in ("set", "add"):
+        try:
+            value = float(amount)
+        except (TypeError, ValueError):
+            sys.exit("Give an amount in US dollars, for example: ai-budget add 5")
+        if value < 0 or value > 1000:
+            sys.exit("Amount must be between 0 and 1000.")
+        budget = value if action == "set" else budget + value
+        con.execute("INSERT INTO app_settings (key, value) VALUES ('ai_budget_usd', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(round(budget, 4)),))
+        con.execute("INSERT INTO audit_log (at, actor_id, action, target_id, ip, detail) VALUES (?, NULL, 'ai_budget_changed', NULL, 'server', ?)",
+                    (now_iso(), f"{action} {value} -> {budget}"))
+        con.commit()
+    elif action != "show":
+        sys.exit("Usage: ai-budget [show | set <usd> | add <usd>]")
+    left = max(0.0, budget - spent)
+    print(f"AI budget: ${budget:.2f}   spent: ${spent:.4f}   left: ${left:.4f}")
+    if budget and spent >= budget:
+        print("The budget is used up: patients get the fallback answer until you add more.")
+
+
+def find_patient(con, account_id):
+    row = con.execute("SELECT id, name, role FROM users WHERE patient_id = ?", (account_id,)).fetchone()
+    if not row or row[2] != "patient":
+        sys.exit("No patient has this account ID.")
+    return row
+
+
+def grant_plus(account_id=None, days=None):
+    if not account_id or not (days or "").isdigit() or not 1 <= int(days) <= 400:
+        sys.exit("Usage: grant-plus <account-id> <days 1-400>")
+    con = connect()
+    uid, name, _ = find_patient(con, account_id)
+    current = con.execute("SELECT plus_until FROM users WHERE id = ?", (uid,)).fetchone()[0]
+    start = max(datetime.now(), datetime.fromisoformat(current)) if current else datetime.now()
+    until = (start + timedelta(days=int(days))).isoformat(timespec="seconds")
+    con.execute("UPDATE users SET plus_until = ? WHERE id = ?", (until, uid))
+    con.execute("INSERT INTO audit_log (at, actor_id, action, target_id, ip, detail) VALUES (?, NULL, 'plus_granted', ?, 'server', ?)",
+                (now_iso(), uid, f"{days} days, until {until}"))
+    con.commit()
+    print(f"{name} ({account_id}) has Plus until {until}.")
+
+
+def revoke_plus(account_id=None):
+    if not account_id:
+        sys.exit("Usage: revoke-plus <account-id>")
+    con = connect()
+    uid, name, _ = find_patient(con, account_id)
+    con.execute("UPDATE users SET plus_until = NULL WHERE id = ?", (uid,))
+    con.execute("INSERT INTO audit_log (at, actor_id, action, target_id, ip, detail) VALUES (?, NULL, 'plus_revoked', ?, 'server', NULL)",
+                (now_iso(), uid))
+    con.commit()
+    print(f"{name} ({account_id}) is back on the free plan.")
+
+
+COMMANDS = {"create-admin": create_admin, "list-admins": list_admins, "ai-budget": ai_budget,
+            "grant-plus": grant_plus, "revoke-plus": revoke_plus}
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         sys.exit("Usage: python manage.py " + " | ".join(COMMANDS))
-    COMMANDS[sys.argv[1]]()
+    try:
+        COMMANDS[sys.argv[1]](*sys.argv[2:])
+    except TypeError:
+        sys.exit("Wrong arguments. See the usage at the top of manage.py.")

@@ -145,7 +145,12 @@ def admin_summary(user):
     roles = dict(con.execute("SELECT role, COUNT(*) FROM users GROUP BY role").fetchall())
     doctors = dict(con.execute("SELECT status, COUNT(*) FROM doctor_profiles GROUP BY status").fetchall())
     insts = dict(con.execute("SELECT status, COUNT(*) FROM institutions GROUP BY status").fetchall())
-    return jsonify({"ok": True, "users": roles, "doctors": doctors, "institutions": insts})
+    import assistant  # here to avoid an import cycle
+    today = con.execute("SELECT COUNT(*), COUNT(DISTINCT user_id) FROM ai_usage WHERE day = ?",
+                        (assistant.utc_day(),)).fetchone()
+    ai_info = {"service": assistant.service_state(), "budget": round(assistant.get_budget(), 2),
+               "spent": round(assistant.total_spent(), 4), "questions_today": today[0], "patients_today": today[1]}
+    return jsonify({"ok": True, "users": roles, "doctors": doctors, "institutions": insts, "ai": ai_info})
 
 
 @bp.get("/api/admin/doctors")

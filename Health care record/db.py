@@ -141,6 +141,48 @@ MIGRATIONS = [
         WHERE status IN ('invited', 'active');
     CREATE INDEX idx_members_doctor ON institution_members(doctor_id, status)
     """,
+    # 7: AI assistant (phase 3): conversations, token usage, paid plan, budget.
+    # ai_usage has no foreign key on purpose: deleting a conversation (or later
+    # an account) must not give back tokens or hide money already spent.
+    """
+    ALTER TABLE users ADD COLUMN plus_until TEXT;
+    ALTER TABLE users ADD COLUMN ai_record_consent INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE ai_conversations (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title       TEXT NOT NULL,
+        lang        TEXT NOT NULL DEFAULT 'en',
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX idx_aiconv_user ON ai_conversations(user_id, updated_at);
+    CREATE TABLE ai_messages (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id  INTEGER NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+        role             TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        content          TEXT NOT NULL,
+        source           TEXT NOT NULL DEFAULT 'user'
+                         CHECK (source IN ('user', 'ai', 'fallback', 'interrupted')),
+        emergency        INTEGER NOT NULL DEFAULT 0,
+        created_at       TEXT NOT NULL
+    );
+    CREATE INDEX idx_aimsg_conv ON ai_messages(conversation_id, id);
+    CREATE TABLE ai_usage (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id        INTEGER NOT NULL,
+        day            TEXT NOT NULL,
+        input_tokens   INTEGER NOT NULL,
+        output_tokens  INTEGER NOT NULL,
+        cost_usd       REAL NOT NULL,
+        model          TEXT NOT NULL,
+        at             TEXT NOT NULL
+    );
+    CREATE INDEX idx_aiusage_user_day ON ai_usage(user_id, day);
+    CREATE TABLE app_settings (
+        key    TEXT PRIMARY KEY,
+        value  TEXT NOT NULL
+    )
+    """,
 ]
 
 _db_path: Path | None = None

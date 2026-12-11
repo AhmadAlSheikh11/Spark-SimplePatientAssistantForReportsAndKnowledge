@@ -336,86 +336,7 @@
     loadRecord();
   })();
 
-  // ---------------- AI Page Chat ----------------
-  (function aiChat() {
-    const chatLog = document.getElementById("chatLog");
-    const chatForm = document.getElementById("chatForm");
-    const chatInput = document.getElementById("chatInput");
-    const symptomsEl = document.getElementById("symptoms");
-    const patientIdEl = document.getElementById("patientId");
-    const saveBtn = document.getElementById("saveSymptoms");
-    const loadBtn = document.getElementById("loadSymptoms");
-    const statusEl = document.getElementById("status");
-
-    if (!chatLog || !chatForm || !chatInput || !patientIdEl) return;
-
-    const goCloud = document.getElementById("goCloud");
-    if (goCloud) goCloud.href = isAR ? "/record_ar" : "/record";
-
-    const setStatus = (text, kind) => flash(statusEl, text, kind);
-
-    function addBubble(text, who) {
-      const b = document.createElement("div");
-      b.className = `bubble ${who === "user" ? "user" : "bot"}`;
-      b.textContent = text;
-      chatLog.appendChild(b);
-      chatLog.scrollTop = chatLog.scrollHeight;
-      return b;
-    }
-
-    async function loadSymptoms() {
-      try {
-        setStatus(t.loading);
-        const data = await api("/api/record");
-        patientIdEl.textContent = data.record?.patient_id || "—";
-        if (symptomsEl) symptomsEl.value = (data.record?.symptoms || "");
-        setStatus("");
-      } catch (e) {
-        setStatus(String(e.message || e), "error");
-      }
-    }
-
-    async function saveSymptoms() {
-      try {
-        setStatus(t.saving);
-        await api("/api/record/symptoms", { symptoms: (symptomsEl ? symptomsEl.value : "") });
-        setStatus(t.saved, "ok");
-      } catch (e) {
-        setStatus(String(e.message || e), "error");
-      }
-    }
-
-    async function sendChat(message) {
-      addBubble(message, "user");
-      const typing = addBubble("", "bot");
-      typing.innerHTML = '<span class="typing" aria-label="' + t.thinking + '"><i></i><i></i><i></i></span>';
-
-      try {
-        const data = await api("/api/ask", {
-          message,
-          symptoms: (symptomsEl ? symptomsEl.value : ""),
-          lang: isAR ? "ar" : "en"
-        });
-        typing.textContent = data.answer || t.failed;
-      } catch (e) {
-        typing.textContent = String(e.message || e);
-      }
-    }
-
-    if (saveBtn) saveBtn.addEventListener("click", saveSymptoms);
-    if (loadBtn) loadBtn.addEventListener("click", loadSymptoms);
-
-    chatForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const text = (chatInput.value || "").trim();
-      if (!text) return;
-      chatInput.value = "";
-      sendChat(text);
-    });
-
-    loadSymptoms();
-    addBubble(isAR ? "مرحباً! اكتب سؤالك عن الأعراض." : "Hi! Ask about symptoms or reports.", "bot");
-  })();
+  // The MED SEARCH AI page has its own script: Style/assistant.js
 
   // ---------------- Language switch (EN <-> AR counterpart of this page) ----------------
   (function langSwitch() {
@@ -943,7 +864,11 @@
     }
 
     async function loadSummary() {
-      const { users, doctors, institutions } = await api("/api/admin/summary");
+      const { users, doctors, institutions, ai } = await api("/api/admin/summary");
+      if (ai && document.getElementById("sumAI")) {
+        document.getElementById("sumAI").textContent = "$" + ai.spent.toFixed(2) + " / $" + ai.budget.toFixed(2);
+        document.getElementById("sumAIq").textContent = ai.questions_today;
+      }
       if (document.getElementById("sumInst")) countUp("sumInst", (institutions || {}).approved || 0);
       countUp("sumPatients", users.patient || 0);
       countUp("sumDoctors", doctors.approved || 0);

@@ -9,6 +9,12 @@
 #   ANTHROPIC_API_KEY     optional, enables real AI answers (see ai.py for the other SPARK_AI_* settings)
 
 import os
+
+if __name__ == "__main__":
+    # Local development (python server.py): use the free fake AI unless asked
+    # otherwise with SPARK_AI_PROVIDER=anthropic. Production runs under gunicorn.
+    os.environ.setdefault("SPARK_AI_PROVIDER", "fake")
+    os.environ.setdefault("SPARK_AI_FAKE_DELAY", "0.05")
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -26,7 +32,6 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
-import ai
 import db
 from core import (
     DUMMY_HASH, EMAIL_RE, api_user, audit, current_user, fail, generate_account_id,
@@ -76,6 +81,8 @@ import care  # noqa: E402
 app.register_blueprint(care.bp)
 import institutions  # noqa: E402
 app.register_blueprint(institutions.bp)
+import assistant  # noqa: E402
+app.register_blueprint(assistant.bp)
 
 
 # ---------------- Helpers ----------------
@@ -406,107 +413,6 @@ def api_upload(user):
     return jsonify({"ok": True, "record": record_payload(user)})
 
 
-# ---------------- AI / Chat API ----------------
-def fallback_answer(q: str, ctx: str, lang: str = "en") -> str:
-    text = (q + " " + ctx).lower()
-    ar = lang == "ar"
-
-    emergency_flags = [
-        "chest pain", "ضغط على الصدر", "ألم صدر", "ضيق نفس شديد", "severe shortness",
-        "fainting", "اغماء", "stroke", "جلطة", "weakness one side", "ضعف جهة",
-        "severe bleeding", "نزيف شديد", "suicid", "انتح"
-    ]
-    for k in emergency_flags:
-        if k in text:
-            if ar:
-                return (
-                    "⚠️ تنبيه عاجل: رسالتك قد تشير إلى حالة طارئة.\n"
-                    "يرجى التوجه فوراً إلى الطوارئ أو الاتصال بالإسعاف.\n\n"
-                    "هذه الأداة للمعلومات فقط وليست تشخيصاً."
-                )
-            return (
-                "⚠️ Urgent warning: your message may suggest an emergency.\n"
-                "Please seek emergency medical care immediately or call local emergency services.\n\n"
-                "This tool is information-only, not a diagnosis."
-            )
-
-    possibilities = []
-    if any(k in text for k in ["fever", "حمى", "حرارة"]):
-        possibilities.append("Infection / flu-like illness")
-    if any(k in text for k in ["cough", "سعال", "كحة"]):
-        possibilities.append("Respiratory infection / irritation")
-    if any(k in text for k in ["headache", "صداع", "راس", "migraine", "شقيقة"]):
-        possibilities.append("Headache (tension / migraine)")
-    if any(k in text for k in ["stomach", "abdomen", "بطن", "معدة", "nausea", "غثيان"]):
-        possibilities.append("Gastrointestinal issue (gastritis / food-related)")
-    if any(k in text for k in ["rash", "طفح", "itch", "حكة"]):
-        possibilities.append("Allergy / skin irritation")
-
-    if not possibilities:
-        possibilities = ["General symptom — needs more details"]
-
-    if ar:
-        names = {
-            "Infection / flu-like illness": "عدوى / أعراض تشبه الإنفلونزا",
-            "Respiratory infection / irritation": "التهاب أو تهيّج في الجهاز التنفسي",
-            "Headache (tension / migraine)": "صداع (توتري / شقيقة)",
-            "Gastrointestinal issue (gastritis / food-related)": "مشكلة هضمية (التهاب معدة / من الطعام)",
-            "Allergy / skin irritation": "حساسية / تهيّج جلدي",
-            "General symptom — needs more details": "عرض عام — يحتاج تفاصيل أكثر",
-        }
-        cats = "، ".join(names.get(p, p) for p in possibilities[:3])
-        return (
-            "إرشاد أولي:\n"
-            f"- احتمالات عامة: {cats}\n\n"
-            "أسئلة مفيدة لتجيب عنها للطبيب:\n"
-            "- منذ متى بدأت الأعراض؟\n- هل لديك حرارة أو ضيق نفس أو ألم شديد؟\n- هل تتناول أدوية؟ هل لديك أمراض مزمنة؟\n\n"
-            "✅ ملاحظة: هذا ليس تشخيصاً. إذا ساءت الأعراض أو شعرت أنها طارئة، راجع الطبيب."
-        )
-
-    questions = [
-        "How long has this been happening?",
-        "Do you have fever, shortness of breath, or severe pain?",
-        "Any medications taken? Any chronic diseases?",
-    ]
-    return (
-        "Initial guidance (demo):\n"
-        f"- Possible categories: {', '.join(possibilities[:3])}\n\n"
-        "Helpful questions to answer for a doctor:\n"
-        f"- {questions[0]}\n- {questions[1]}\n- {questions[2]}\n\n"
-        "✅ Note: This is not a diagnosis. If symptoms worsen or feel urgent, seek medical care."
-    )
-
-
-@app.post("/api/ask")
-@api_user("patient")
-def api_ask(user):
-    payload = request.get_json(silent=True) or {}
-    message = (payload.get("message") or "").strip()
-    symptoms = (payload.get("symptoms") or "").strip()
-    lang = "ar" if payload.get("lang") == "ar" else "en"
-
-    if not message:
-        return fail("Empty message.")
-
-    system_instructions = (
-        "You are a medical information assistant for a student demo app. "
-        "Do NOT provide a definitive diagnosis. Provide general information, likely possibilities, "
-        "and advise seeing a licensed clinician. Ask 2-4 clarifying questions. "
-        "If symptoms suggest emergency (chest pain, severe shortness of breath, stroke signs, "
-        "severe bleeding, suicidal intent), tell the user to seek emergency care immediately. "
-        "Keep answers short, clear, and safe."
-    )
-    user_prompt = f"User question:\n{message}\n\nUser context/symptoms:\n{symptoms}\n"
-
-    try:
-        reply = ai.ask(system_instructions, [{"role": "user", "content": user_prompt}])
-    except ai.AIUnavailable as e:
-        if e.reason != "disabled":
-            app.logger.warning("AI unavailable (%s); sending the fallback answer", e.reason)
-        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang), "source": "fallback"})
-    return jsonify({"ok": True, "answer": reply.text, "source": "ai"})
-
-
 # ---------------- Health check (used by deploy.sh and monitoring) ----------------
 @app.get("/healthz")
 def healthz():
@@ -516,8 +422,8 @@ def healthz():
     except Exception:
         app.logger.exception("Health check failed")
         return jsonify({"ok": False, "db": "error"}), 503
-    # "ai" is the local setting only; the provider is not called on every check.
-    return jsonify({"ok": True, "db": "ok", "schema": version, "ai": ai.status()})
+    # "ai" comes from local settings and the budget; the provider is not called on every check.
+    return jsonify({"ok": True, "db": "ok", "schema": version, "ai": assistant.service_state()})
 
 
 # ---------------- Errors ----------------
@@ -539,4 +445,4 @@ def not_found(e):
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=int(os.getenv("SPARK_PORT", "5000")), debug=True)
