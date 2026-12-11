@@ -33,6 +33,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 import db
+import uploads
 from core import (
     DUMMY_HASH, EMAIL_RE, api_user, audit, current_user, fail, generate_account_id,
     login_url, now_iso, page, page_user, public_user, start_session, too_many,
@@ -47,8 +48,8 @@ DATA_DIR = Path(os.getenv("SPARK_DATA_DIR", BASE_DIR.parent / "data"))
 UPLOADS_DIR = Path(os.getenv("SPARK_UPLOADS_DIR", DATA_DIR / "uploads"))
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "doc", "docx"}
-MAX_CONTENT_LENGTH = 20 * 1024 * 1024  # 20MB
+MAX_CONTENT_LENGTH = 20 * 1024 * 1024  # 20MB per request (uploads.py has the per-file and per-patient limits)
+MAX_SYMPTOMS_CHARS = 5000
 
 MAX_FAILED_LOGINS = 5      # per account, then the account is locked
 LOCK_MINUTES = 10
@@ -87,10 +88,6 @@ app.register_blueprint(assistant.bp)
 
 # ---------------- Helpers ----------------
 PLANS = {"free", "plus_monthly", "plus_yearly"}
-
-
-def allowed_file(filename: str) -> bool:
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
 # ---------------- Request guards and security headers ----------------
@@ -370,7 +367,7 @@ def api_get_record(user):
 @api_user("patient")
 def api_save_symptoms(user):
     payload = request.get_json(silent=True) or {}
-    symptoms = (payload.get("symptoms") or "").strip()
+    symptoms = (payload.get("symptoms") or "").strip()[:MAX_SYMPTOMS_CHARS]
     save_symptoms(user, symptoms)
     return jsonify({"ok": True, "record": record_payload(user)})
 
@@ -378,36 +375,52 @@ def api_save_symptoms(user):
 @app.post("/api/record/upload")
 @api_user("patient")
 def api_upload(user):
-    files = request.files.getlist("files")
+    files = [f for f in request.files.getlist("files") if (f.filename or "").strip()]
     if not files:
         return fail("No files uploaded.")
-
-    symptoms = (request.form.get("symptoms") or "").strip()
-    files_dir = UPLOADS_DIR / user["patient_id"] / "files"
-    files_dir.mkdir(parents=True, exist_ok=True)
-
-    # Check every file before saving any.
-    for f in files:
-        safe = secure_filename(f.filename or "")
-        if safe and not allowed_file(safe):
-            return fail(f"File type not allowed: {f.filename}")
+    if len(files) > uploads.MAX_FILES_PER_UPLOAD:
+        return fail(f"Upload at most {uploads.MAX_FILES_PER_UPLOAD} files at a time.")
 
     con = db.get_db()
+    count, used = con.execute(
+        "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE user_id = ?", (user["id"],),
+    ).fetchone()
+    today = con.execute(
+        "SELECT COUNT(*) FROM files WHERE user_id = ? AND created_at >= ?", (user["id"], now_iso()[:10]),
+    ).fetchone()[0]
+    if today + len(files) > uploads.MAX_FILES_PER_DAY:
+        return fail("You uploaded the most files allowed today. Try again tomorrow.", 429)
+    if count + len(files) > uploads.MAX_FILES_TOTAL:
+        return fail("Your record has the most files allowed.", 400)
+
+    # Check every file (real type from its content, size) before saving any.
+    checked, total = [], 0
     for f in files:
-        original = f.filename or ""
-        safe = secure_filename(original)
-        if not safe:
-            continue
+        mime, error = uploads.check(f)
+        if error:
+            audit("file_rejected", user["id"], user["id"], error[:200])
+            return fail(error)
+        total += uploads.file_size(f)
+        checked.append((f, mime))
+    if used + total > uploads.MAX_STORAGE_BYTES:
+        return fail("Not enough space left in your record (100MB per patient).", 400)
+
+    files_dir = UPLOADS_DIR / user["patient_id"] / "files"
+    files_dir.mkdir(parents=True, exist_ok=True)
+    for f, mime in checked:
+        original = (f.filename or "")[:200]
+        safe = secure_filename(original) or f"file.{uploads.extension(original)}"
         stored_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}__{safe}"
         path = files_dir / stored_name
         f.save(path)
         con.execute(
             "INSERT INTO files (user_id, original, stored_name, size, mime, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (user["id"], original, stored_name, path.stat().st_size, f.mimetype or "", now_iso()),
+            (user["id"], original, stored_name, path.stat().st_size, mime, now_iso()),
         )
     con.commit()
-    audit("file_upload", user["id"], user["id"], f"{len(files)} file(s)")
+    audit("file_upload", user["id"], user["id"], f"{len(checked)} file(s)")
 
+    symptoms = (request.form.get("symptoms") or "").strip()[:MAX_SYMPTOMS_CHARS]
     if symptoms:
         save_symptoms(user, symptoms)
     return jsonify({"ok": True, "record": record_payload(user)})

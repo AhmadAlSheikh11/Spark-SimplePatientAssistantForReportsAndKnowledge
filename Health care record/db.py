@@ -183,6 +183,25 @@ MIGRATIONS = [
         value  TEXT NOT NULL
     )
     """,
+    # 8: answers can be "offtopic" (the assistant only talks about health).
+    # SQLite cannot change a CHECK rule, so the table is rebuilt with its rows.
+    """
+    CREATE TABLE ai_messages_new (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id  INTEGER NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+        role             TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        content          TEXT NOT NULL,
+        source           TEXT NOT NULL DEFAULT 'user'
+                         CHECK (source IN ('user', 'ai', 'fallback', 'interrupted', 'offtopic')),
+        emergency        INTEGER NOT NULL DEFAULT 0,
+        created_at       TEXT NOT NULL
+    );
+    INSERT INTO ai_messages_new (id, conversation_id, role, content, source, emergency, created_at)
+        SELECT id, conversation_id, role, content, source, emergency, created_at FROM ai_messages;
+    DROP TABLE ai_messages;
+    ALTER TABLE ai_messages_new RENAME TO ai_messages;
+    CREATE INDEX idx_aimsg_conv ON ai_messages(conversation_id, id)
+    """,
 ]
 
 _db_path: Path | None = None

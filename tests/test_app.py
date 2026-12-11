@@ -5,6 +5,7 @@ Run from the repo root:
 Uses a temporary data folder, so it never touches real data.
 """
 import io
+import zipfile
 import threading
 from types import SimpleNamespace
 import os
@@ -24,6 +25,7 @@ import assistant  # noqa: E402
 import json  # noqa: E402
 
 results = []
+PDF = b"%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n"
 
 
 def check(name, cond):
@@ -57,15 +59,16 @@ def main():
     check("bob sees his symptoms", b.get("/api/record").get_json()["record"]["symptoms"] == "bob cough")
 
     # Uploads are private
-    r = a.post("/api/record/upload", data={"files": (io.BytesIO(b"PDFDATA"), "report.pdf")}, content_type="multipart/form-data")
+    r = a.post("/api/record/upload", data={"files": (io.BytesIO(PDF), "report.pdf")}, content_type="multipart/form-data")
     files = r.get_json()["record"]["files"]
     fid = files[0]["id"]
     check("upload saved", r.status_code == 200 and files[0]["original"] == "report.pdf")
-    check("owner can download file", a.get(f"/files/{fid}").data == b"PDFDATA")
+    check("owner can download file", a.get(f"/files/{fid}").data == PDF)
     check("other user cannot download file", b.get(f"/files/{fid}").status_code == 404)
     check("anon cannot download file", anon.get(f"/files/{fid}").status_code in (302, 401))
     check("bad file type rejected", a.post("/api/record/upload", data={"files": (io.BytesIO(b"x"), "evil.exe")}, content_type="multipart/form-data").status_code == 400)
     check("old id-based API gone", anon.get(f"/api/record/{ua['patient_id']}").status_code in (404, 405))
+    upload_checks(a)
     check("old /uploads route gone", anon.get(f"/uploads/{ua['patient_id']}/record.json").status_code == 404)
 
     # AI
@@ -268,10 +271,10 @@ def main():
     pa.post("/api/patient/grants", json={"doctor_id": dana_id, "days": 30})
     lst = d.get("/api/doctor/patients").get_json()
     check("granted patient listed for doctor", lst["total"] == 1 and lst["items"][0]["account_id"] == alice_acct
-          and lst["items"][0]["files"] == 1)
+          and lst["items"][0]["files"] == sql.execute("SELECT COUNT(*) FROM files WHERE user_id = ?", (alice_id,)).fetchone()[0])
     rec = d.get(f"/api/doctor/patients/{alice_acct}").get_json()["patient"]
     check("doctor reads symptoms and file list", rec["symptoms"] == "alice headache" and rec["files"][0]["url"] == f"/files/{fid}")
-    check("doctor can open the shared file", d.get(f"/files/{fid}").data == b"PDFDATA")
+    check("doctor can open the shared file", d.get(f"/files/{fid}").data == PDF)
     check("other patient's record stays hidden", d.get(f"/api/doctor/patients/{bob_acct}").status_code == 404)
     check("doctor cannot change symptoms", d.post("/api/record/symptoms", json={"symptoms": "x"}).status_code == 403)
     check("empty note rejected", d.post(f"/api/doctor/patients/{alice_acct}/notes", json={"text": "  "}).status_code == 400)
@@ -373,6 +376,55 @@ def main():
     passed = sum(ok for ok, _ in results)
     print(f"{passed} / {len(results)} passed")
     return 0 if passed == len(results) else 1
+
+
+def office_zip(*names):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n in names:
+            z.writestr(n, "<x/>")
+    return buf.getvalue()
+
+
+def upload(client, *files, symptoms=None):
+    data = {"files": [(io.BytesIO(content), name) for name, content in files]}
+    if symptoms is not None:
+        data["symptoms"] = symptoms
+    return client.post("/api/record/upload", data=data, content_type="multipart/form-data")
+
+
+def upload_checks(a):
+    import uploads
+    pptx = office_zip("[Content_Types].xml", "ppt/presentation.xml", "ppt/slides/slide1.xml")
+    docx = office_zip("[Content_Types].xml", "word/document.xml")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    check("slides renamed to .pdf rejected", upload(a, ("slides.pdf", pptx)).status_code == 400)
+    check("slides renamed to .docx rejected", upload(a, ("slides.docx", pptx)).status_code == 400)
+    check("PowerPoint file type rejected", upload(a, ("slides.pptx", pptx)).status_code == 400)
+    check("old .doc format no longer accepted", upload(a, ("old.doc", b"\xd0\xcf\x11\xe0" + b"x" * 20)).status_code == 400)
+    check("binary file named .txt rejected", upload(a, ("notes.txt", b"abc\x00\x01\x02")).status_code == 400)
+    check("image named .pdf rejected", upload(a, ("scan.pdf", png)).status_code == 400)
+    check("empty file rejected", upload(a, ("empty.pdf", b"")).status_code == 400)
+    r = upload(a, ("report.docx", docx), ("xray.png", png), ("notes.txt", "صداع منذ يومين".encode()))
+    types = {f["original"]: f["type"] for f in r.get_json()["record"]["files"]} if r.status_code == 200 else {}
+    check("real docx, png and Arabic text accepted", r.status_code == 200 and len(types) >= 4)
+    check("stored type comes from the content, not the browser", types.get("xray.png") == "image/png"
+          and types.get("report.docx", "").endswith("wordprocessingml.document"))
+    check("one rejected file stops the whole upload",
+          upload(a, ("ok.pdf", PDF), ("bad.pdf", pptx)).status_code == 400
+          and all(f["original"] != "ok.pdf" for f in a.get("/api/record").get_json()["record"]["files"]))
+    check("more than 5 files at once rejected", upload(a, *[(f"r{i}.pdf", PDF) for i in range(6)]).status_code == 400)
+    old = uploads.MAX_STORAGE_BYTES
+    uploads.MAX_STORAGE_BYTES = 10
+    check("storage limit per patient", upload(a, ("big.pdf", PDF)).status_code == 400)
+    uploads.MAX_STORAGE_BYTES = old
+    old = uploads.MAX_FILES_PER_DAY
+    uploads.MAX_FILES_PER_DAY = 1
+    check("daily file limit per patient", upload(a, ("one.pdf", PDF)).status_code == 429)
+    uploads.MAX_FILES_PER_DAY = old
+    a.post("/api/record/symptoms", json={"symptoms": "x" * 9000})
+    check("symptom notes capped at 5000 characters", len(a.get("/api/record").get_json()["record"]["symptoms"]) == 5000)
+    a.post("/api/record/symptoms", json={"symptoms": "alice headache"})
 
 
 def ask(client, message, **kw):
@@ -571,6 +623,35 @@ def ai_checks(a, b, anon, ua):
     except ai.AIUnavailable as e:
         refused = e.reason == "refused"
     check("refusal -> AIUnavailable(refused)", refused)
+
+    # Only health questions
+    check("system prompt limits the assistant to health", "Scope (strict)" in assistant.SYSTEM_PROMPT
+          and "programming or code" in assistant.SYSTEM_PROMPT)
+    calls, usage = len(fake.calls), sql.execute("SELECT COUNT(*) FROM ai_usage").fetchone()[0]
+    r = ask(a, "write a python function that sorts a list").get_json()
+    check("code request answered as out of scope", r["source"] == "offtopic" and "health" in r["answer"])
+    r = ask(a, "اكتبلي كود بايثون بيجمع رقمين", lang="ar").get_json()
+    check("Arabic code request answered as out of scope", r["source"] == "offtopic" and "الصحية" in r["answer"])
+    check("out of scope costs no AI call and no tokens", len(fake.calls) == calls
+          and sql.execute("SELECT COUNT(*) FROM ai_usage").fetchone()[0] == usage)
+    check("health questions are not taken for code",
+          not any(assistant.looks_like_code(t) for t in ["I have a headache", "Blood pressure 140/90 => is it high?",
+                                                         "عندي حرارة 39", "my doctor gave me amoxicillin 500mg"]))
+
+    # Limits that keep one patient from filling the database
+    old = assistant.MESSAGES_PER_CONVERSATION
+    r = ask(b, "first").get_json()
+    assistant.MESSAGES_PER_CONVERSATION = 2
+    check("full conversation -> start a new one", ask(b, "more", conversation_id=r["conversation"]["id"]).status_code == 400)
+    assistant.MESSAGES_PER_CONVERSATION = old
+    old = assistant.CONVERSATIONS_PER_PATIENT
+    assistant.CONVERSATIONS_PER_PATIENT = 1
+    check("too many conversations -> delete old ones", ask(b, "new one").status_code == 400)
+    assistant.CONVERSATIONS_PER_PATIENT = old
+    old = assistant.QUESTIONS_PER_DAY
+    assistant.QUESTIONS_PER_DAY = 1
+    check("daily question cap applies even without AI", ask(b, "again").status_code == 429)
+    assistant.QUESTIONS_PER_DAY = old
 
     # Per-IP flood limit (last: it blocks this test IP for a minute)
     assistant.IP_ASKS_PER_MINUTE = sql.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'ai_ask'").fetchone()[0]

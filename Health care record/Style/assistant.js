@@ -66,6 +66,14 @@
     savedNotes: "Saved to your record.", saving: "Saving…",
   };
 
+  // Server errors are English; these are shown in Arabic on the Arabic page.
+  const AR_ERR = {
+    "You asked the most questions allowed today. Try again tomorrow.": "وصلت للحد الأقصى من الأسئلة اليوم. حاول غداً.",
+    "This conversation is full. Start a new conversation.": "هذه المحادثة امتلأت. ابدأ محادثة جديدة.",
+    "You have too many conversations. Delete old ones first.": "لديك محادثات كثيرة. احذف القديمة أولاً.",
+    "Too many questions. Wait a minute and try again.": "أسئلة كثيرة خلال دقيقة. انتظر قليلاً ثم حاول.",
+  };
+
   function dur(sec) {
     const h = Math.floor(sec / 3600), m = Math.max(1, Math.round((sec % 3600) / 60));
     return h ? `${h}${T.h} ${m}${T.m}` : `${m}${T.m}`;
@@ -554,8 +562,9 @@
         m.row.remove();
       } else {
         m.body.replaceChildren();
-        const msg = e.status === 429 ? T.tooFast : e.status === 400 && message.length > state.maxChars ? T.tooLong
-          : e.status ? (isAR ? T.failed : (e.message || T.failed)) : T.netError;
+        const known = isAR ? AR_ERR[e.message] : null;
+        const msg = known ? known : e.status === 429 && e.message.startsWith("Too many questions") ? T.tooFast : e.status === 400 && message.length > state.maxChars ? T.tooLong
+          : e.status ? (known || (isAR ? T.failed : (e.message || T.failed))) : T.netError;
         setNotice(m, "error", msg, () => retry(message, userRow, m));
         m.body.remove();
       }
