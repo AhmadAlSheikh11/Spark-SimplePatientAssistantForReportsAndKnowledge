@@ -17,4 +17,4 @@ services:
     volumes:
       - "../Health care record:/app:ro"
       - "${HOME}/spark-data:/data"
-    mem_limit: 256m
+    mem_limit: 384m   # each worker loads the AI SDK (~65 MB) on first use; the server has ~1.5 GB free
