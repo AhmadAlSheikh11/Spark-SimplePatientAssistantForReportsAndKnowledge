@@ -624,6 +624,88 @@ def ai_checks(a, b, anon, ua):
         refused = e.reason == "refused"
     check("refusal -> AIUnavailable(refused)", refused)
 
+    # Gemini (free test provider) with a stand-in HTTP response (no network)
+    import urllib.error
+    import urllib.request
+    gem = ai.GeminiProvider("gem-key")
+    check("gemini: no key -> not configured", not ai.GeminiProvider("").configured())
+    sent = {}
+
+    def sse(*chunks):
+        lines = [b": comment\n", b"\n"] + [b"data: " + json.dumps(c).encode() + b"\n" for c in chunks]
+        resp = io.BytesIO(b"".join(lines))
+        return resp
+
+    def opener(result):
+        def fake_urlopen(req, timeout=None):
+            sent["url"], sent["headers"], sent["body"] = req.full_url, dict(req.header_items()), json.loads(req.data)
+            if isinstance(result, Exception):
+                raise result
+            return result
+        return fake_urlopen
+
+    real_urlopen = urllib.request.urlopen
+    try:
+        urllib.request.urlopen = opener(sse(
+            {"candidates": [{"content": {"parts": [{"text": "plan...", "thought": True}]}}]},
+            {"candidates": [{"content": {"role": "model", "parts": [{"text": "Drink "}]}}]},
+            {"candidates": [{"content": {"parts": [{"text": "water."}]}, "finishReason": "STOP"}],
+             "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 30, "thoughtsTokenCount": 20}},
+        ))
+        events = list(gem.stream("SYS", [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"},
+                                         {"role": "user", "content": "q2"}]))
+        reply = events[-1][1]
+        check("gemini streams the answer text, never the thinking",
+              [e[1] for e in events[:-1]] == ["Drink ", "water."] and reply.text == "Drink water.")
+        check("gemini usage: thinking counts toward the allowance",
+              reply.input_tokens == 900 and reply.output_tokens == 50 and reply.cost_usd() == 0)
+        b_ = sent["body"]
+        check("gemini request: system prompt, roles user/model, output cap",
+              b_["systemInstruction"]["parts"][0]["text"] == "SYS"
+              and [c["role"] for c in b_["contents"]] == ["user", "model", "user"]
+              and b_["generationConfig"]["maxOutputTokens"] == ai.MAX_OUTPUT_TOKENS)
+        check("gemini key goes in a header, never in the URL",
+              sent["headers"].get("X-goog-api-key") == "gem-key" and "gem-key" not in sent["url"]
+              and sent["url"].endswith(":streamGenerateContent?alt=sse"))
+
+        def reason_for(result):
+            urllib.request.urlopen = opener(result)
+            try:
+                list(gem.stream("s", [{"role": "user", "content": "q"}]))
+                return None
+            except ai.AIUnavailable as e:
+                return e.reason
+
+        check("gemini safety block -> refused", reason_for(sse({"promptFeedback": {"blockReason": "SAFETY"}})) == "refused")
+        check("gemini blocked mid-answer -> refused", reason_for(sse(
+            {"candidates": [{"content": {"parts": [{"text": "x"}]}, "finishReason": "PROHIBITED_CONTENT"}]})) == "refused")
+        check("gemini empty answer -> error", reason_for(sse({"candidates": []})) == "error")
+        check("gemini 429 (free limit) -> busy",
+              reason_for(urllib.error.HTTPError("u", 429, "Too Many", {}, None)) == "busy")
+        check("gemini bad key (403) -> error",
+              reason_for(urllib.error.HTTPError("u", 403, "Forbidden", {}, None)) == "error")
+        check("gemini network down -> error", reason_for(urllib.error.URLError("down")) == "error")
+    finally:
+        urllib.request.urlopen = real_urlopen
+
+    # Test mode (free provider): no budget needed, patient notes are not sent
+    test_fake = ai.FakeProvider()
+    test_fake.free = True
+    ai.provider = test_fake
+    try:
+        manage.ai_budget("set", "0")
+        b.post("/api/record/symptoms", json={"symptoms": "bob private notes"})
+        st = b.get("/api/ai/state").get_json()
+        check("test mode: state says so and needs no budget", st["test_mode"] and st["service"] == "on")
+        r = ask(b, "sore throat").get_json()
+        check("test mode: answered by the AI", r.get("source") == "ai")
+        check("test mode: patient notes never sent to the provider",
+              test_fake.calls and "bob private notes" not in json.dumps(test_fake.calls[-1][1]))
+    finally:
+        ai.provider = fake
+        manage.ai_budget("set", "5")
+    check("Claude mode: state is not test mode", not b.get("/api/ai/state").get_json()["test_mode"])
+
     # Only health questions
     check("system prompt limits the assistant to health", "Scope (strict)" in assistant.SYSTEM_PROMPT
           and "programming or code" in assistant.SYSTEM_PROMPT)

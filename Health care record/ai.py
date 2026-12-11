@@ -1,4 +1,4 @@
-# ai.py: the only place that talks to the AI provider (Anthropic Claude).
+# ai.py: the only place that talks to the AI provider (Anthropic Claude, or Google Gemini for free tests).
 #
 # The rest of the app opens a stream with open_stream(system, messages) and reads
 # ("text", chunk) events, then one ("done", Reply). Any problem raises
@@ -8,18 +8,27 @@
 # Environment variables (production: ~/spark-deploy/.env):
 #   ANTHROPIC_API_KEY        the API key; without it the AI is off (fallback answers)
 #   SPARK_AI_ENABLED         "0" switches the AI off at once (default "1")
-#   SPARK_AI_PROVIDER        "anthropic" (default) or "fake" (tests and local dev, costs nothing)
-#   SPARK_AI_MODEL           default "claude-haiku-5-5"
+#   GEMINI_API_KEY           key for SPARK_AI_PROVIDER=gemini (Google AI Studio, free tier)
+#   SPARK_AI_PROVIDER        "anthropic" (default), "gemini" (free test mode) or "fake" (tests and local dev)
+#   SPARK_AI_MODEL           default "claude-haiku-5-5" (anthropic) or "gemini-3.5-flash-lite" (gemini)
+#
+# Gemini's free tier lets Google use what is sent to improve its products, so in
+# that mode the app is marked "test", sends no patient notes, and has no budget.
 #   SPARK_AI_MAX_CONCURRENT  AI requests running at once per worker process (default 4)
+import json
 import logging
 import os
 import threading
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 
 log = logging.getLogger("spark.ai")
 
-MODEL = os.getenv("SPARK_AI_MODEL", "claude-haiku-5-5")
+PROVIDER = os.getenv("SPARK_AI_PROVIDER", "anthropic").strip().lower()
+DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "gemini": "gemini-3.5-flash-lite"}
+MODEL = os.getenv("SPARK_AI_MODEL", "").strip() or DEFAULT_MODELS.get(PROVIDER, "claude-haiku-5-5")
 MAX_OUTPUT_TOKENS = 1500   # short answers; also caps the cost of one answer
 TIMEOUT_SECONDS = 25       # x2 with the one retry, stays under Nginx's 60s read timeout
 MAX_RETRIES = 1            # the SDK retries temporary errors (429, 5xx, network) itself
@@ -28,6 +37,7 @@ EFFORT = "low"             # short patient questions do not need deep thinking
 # US dollars per million tokens (input, output). Update when prices change.
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
+    "gemini-3.5-flash-lite": (0.0, 0.0),   # free tier (test mode only)
 }
 
 
@@ -43,7 +53,8 @@ class Reply:
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    price_in, price_out = PRICES.get(model, PRICES["claude-haiku-5-5"])
+    default = (0.0, 0.0) if model.startswith("gemini") else PRICES["claude-haiku-5-5"]   # Gemini: free tier
+    price_in, price_out = PRICES.get(model, default)
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
 
@@ -164,15 +175,113 @@ class AnthropicProvider:
         ))
 
 
+class GeminiProvider:
+    """Google Gemini over its REST API (standard library only: no SDK, no extra memory).
+    Free tier, for testing: Google may use the requests to improve its products."""
+
+    name = "gemini"
+    free = True
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+    BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
+
+    def __init__(self, api_key: str):
+        self._api_key = api_key
+        self.model = MODEL if MODEL.startswith("gemini") else DEFAULT_MODELS["gemini"]
+
+    def configured(self) -> bool:
+        return bool(self._api_key)
+
+    def _open(self, system: str, messages: list):
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [
+                {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                for m in messages
+            ],
+            "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS},
+        }
+        req = urllib.request.Request(
+            self.URL.format(model=self.model),
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key},
+            method="POST",
+        )
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                return urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS)
+            except urllib.error.HTTPError as e:
+                if e.code == 429:
+                    log.warning("AI: rate limited by Gemini (free tier limits)")
+                    raise AIUnavailable("busy")
+                if e.code >= 500 and attempt < MAX_RETRIES:
+                    continue
+                log.error("AI: Gemini error %s", e.code)   # 400/403: bad key or bad request
+                raise AIUnavailable("error")
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if attempt < MAX_RETRIES:
+                    continue
+                log.warning("AI: could not reach Gemini")
+                raise AIUnavailable("error")
+
+    def stream(self, system: str, messages: list):
+        resp = self._open(system, messages)
+        parts, usage, blocked = [], {}, False
+        try:
+            for raw in resp:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    chunk = json.loads(line[5:])
+                except ValueError:
+                    continue
+                usage = chunk.get("usageMetadata") or usage
+                if (chunk.get("promptFeedback") or {}).get("blockReason"):
+                    blocked = True
+                for cand in chunk.get("candidates") or []:
+                    if cand.get("finishReason") in self.BLOCKED:
+                        blocked = True
+                    for part in (cand.get("content") or {}).get("parts") or []:
+                        text = part.get("text")
+                        if text and not part.get("thought"):
+                            parts.append(text)
+                            yield ("text", text)
+        except (TimeoutError, OSError):
+            log.warning("AI: Gemini stream cut off")
+            raise AIUnavailable("error")
+        finally:
+            resp.close()
+
+        if blocked:
+            raise AIUnavailable("refused")
+        text = "".join(parts).strip()
+        if not text:
+            raise AIUnavailable("error")
+        yield ("done", Reply(
+            text=text,
+            input_tokens=int(usage.get("promptTokenCount") or estimate_tokens(system + "".join(m["content"] for m in messages))),
+            # thinking tokens count toward the patient's daily allowance like answer tokens
+            output_tokens=int(usage.get("candidatesTokenCount") or estimate_tokens(text)) + int(usage.get("thoughtsTokenCount") or 0),
+            model=self.model,
+        ))
+
+
 def _make_provider():
-    if os.getenv("SPARK_AI_PROVIDER", "anthropic").strip().lower() == "fake":
+    if PROVIDER == "fake":
         return FakeProvider()
+    if PROVIDER == "gemini":
+        return GeminiProvider(os.getenv("GEMINI_API_KEY", "").strip())
     return AnthropicProvider(os.getenv("ANTHROPIC_API_KEY", "").strip())
 
 
 provider = _make_provider()
 enabled = os.getenv("SPARK_AI_ENABLED", "1") != "0"
 _slots = threading.BoundedSemaphore(int(os.getenv("SPARK_AI_MAX_CONCURRENT", "4")))
+
+
+def test_mode() -> bool:
+    """True on a free provider whose terms let it learn from what is sent (Gemini free tier)."""
+    return bool(getattr(provider, "free", False))
 
 
 def status() -> str:

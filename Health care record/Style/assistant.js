@@ -13,6 +13,8 @@
   const T = isAR ? {
     newConv: "محادثة جديدة",
     online: "Claude AI · متصل",
+    onlineTest: "Gemini · وضع تجريبي",
+    testNote: "وضع تجريبي: لا تكتب اسمك أو أي معلومات شخصية. ملاحظات سجلّك لا تُرسل في هذا الوضع.",
     basic: "الوضع الأساسي · الذكاء الاصطناعي غير متاح الآن",
     loading: "جاري التحميل…",
     thinking: "يفكّر",
@@ -40,6 +42,8 @@
   } : {
     newConv: "New conversation",
     online: "Claude AI · online",
+    onlineTest: "Gemini · test mode",
+    testNote: "Test mode: do not type your name or any personal details. Your record notes are not sent in this mode.",
     basic: "Basic mode · AI is not available right now",
     loading: "Loading…",
     thinking: "Thinking",
@@ -84,7 +88,7 @@
     side: $("aiSide"), scrim: $("aiScrim"), openSide: $("aiSideOpen"), closeSide: $("aiSideClose"),
     newBtn: $("aiNew"), list: $("aiConvList"), listEmpty: $("aiConvEmpty"),
     plan: $("aiPlan"), bar: $("aiQuotaBar"), fill: $("aiQuotaFill"), meta: $("aiQuotaMeta"), quota: $("aiQuota"),
-    upBtn: $("aiUpgradeBtn"), title: $("aiTitle"), status: $("aiStatus"), statusText: $("aiStatusText"),
+    upBtn: $("aiUpgradeBtn"), title: $("aiTitle"), status: $("aiStatus"), statusText: $("aiStatusText"), testNote: $("aiTestNote"),
     notesToggle: $("aiNotesToggle"), notes: $("aiNotes"), notesDot: $("aiNotesDot"), symptoms: $("symptoms"),
     saveNotes: $("saveSymptoms"), notesStatus: $("status"),
     msgs: $("aiMsgs"), welcome: $("aiWelcome"), thread: $("aiThread"), jump: $("aiJump"),
@@ -419,7 +423,12 @@
     state.service = s;
     const on = s === "on";
     el.status.dataset.state = on ? "on" : "basic";
-    el.statusText.textContent = on ? T.online : T.basic;
+    el.statusText.textContent = on ? (state.testMode ? T.onlineTest : T.online) : T.basic;
+    el.status.title = on && state.testMode ? T.testNote : "";
+    if (el.testNote) {
+      el.testNote.textContent = T.testNote;
+      el.testNote.hidden = !(on && state.testMode);
+    }
     applyLimit();
   }
 
@@ -650,6 +659,7 @@
       const data = await call("/api/ai/state");
       state.convs = data.conversations;
       state.maxChars = data.limits.message;
+      state.testMode = !!data.test_mode;
       el.input.maxLength = state.maxChars;
       renderService(data.service);
       renderQuota(data.quota);

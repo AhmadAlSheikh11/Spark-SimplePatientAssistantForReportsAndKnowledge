@@ -183,7 +183,7 @@ def total_spent() -> float:
 def service_state() -> str:
     """on, off (switched off), no_key, or no_budget (the owner's AI budget is used up)."""
     state = ai.status()
-    if state != "on":
+    if state != "on" or ai.test_mode():   # the free test provider has no budget to run out
         return state
     return "on" if total_spent() < get_budget() else "no_budget"
 
@@ -301,6 +301,8 @@ def ai_state(user):
     return jsonify({
         "ok": True,
         "service": service_state(),
+        "provider": ai.provider.name,
+        "test_mode": ai.test_mode(),
         "quota": quota(user),
         "conversations": conversation_list(user),
         "limits": {"message": MAX_MESSAGE_CHARS},
@@ -430,7 +432,9 @@ def answer_events(user, conv, message, symptoms, lang, emergency, history, state
             "service": service_state(),
         }
         return
-    model_messages = history + [{"role": "user", "content": question_block(message, symptoms)}]
+    # Test mode (free provider that may learn from requests): the patient's saved notes stay here.
+    notes = "" if ai.test_mode() else symptoms
+    model_messages = history + [{"role": "user", "content": question_block(message, notes)}]
     prompt_chars = SYSTEM_PROMPT + "".join(m["content"] for m in model_messages)
 
     parts, reply, notice, stream = [], None, None, None
