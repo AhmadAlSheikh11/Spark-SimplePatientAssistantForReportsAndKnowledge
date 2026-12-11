@@ -202,6 +202,11 @@ MIGRATIONS = [
     ALTER TABLE ai_messages_new RENAME TO ai_messages;
     CREATE INDEX idx_aimsg_conv ON ai_messages(conversation_id, id)
     """,
+    # 9: fingerprint of each uploaded file, so the same file cannot be stored twice
+    """
+    ALTER TABLE files ADD COLUMN sha256 TEXT;
+    CREATE INDEX idx_files_user_hash ON files(user_id, sha256)
+    """,
 ]
 
 _db_path: Path | None = None

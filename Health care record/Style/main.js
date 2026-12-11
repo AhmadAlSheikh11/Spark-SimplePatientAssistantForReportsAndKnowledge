@@ -79,6 +79,7 @@
     "Wrong email or password.": "البريد الإلكتروني أو كلمة السر غير صحيحة.",
     "No files uploaded.": "لم يتم اختيار أي ملف.",
     "Upload at most 5 files at a time.": "ارفع 5 ملفات كحد أقصى في المرة الواحدة.",
+    "Too many uploads. Wait a minute and try again.": "رفعت ملفات كثيرة بسرعة. انتظر دقيقة ثم حاول مرة أخرى.",
     "You uploaded the most files allowed today. Try again tomorrow.": "وصلت للحد الأقصى من الملفات اليوم. حاول غداً.",
     "Your record has the most files allowed.": "سجلك وصل للحد الأقصى من الملفات.",
     "Not enough space left in your record (100MB per patient).": "لا توجد مساحة كافية في سجلك (100 ميغابايت لكل مريض).",
@@ -115,6 +116,7 @@
     if (msg.startsWith("This file is not a real ")) return "محتوى الملف لا يطابق نوعه (مثلاً عرض تقديمي باسم ملف PDF): " + msg.split(": ").slice(1).join(": ");
     if (msg.startsWith("File too large: ")) return "الملف كبير جداً (15 ميغابايت كحد أقصى): " + msg.slice(16).replace(" (max 15MB).", "");
     if (msg.startsWith("File is empty: ")) return "الملف فارغ: " + msg.slice(15);
+    if (msg.startsWith("This file is already in your record: ")) return "هذا الملف موجود في سجلك مسبقاً: " + msg.slice(37);
     return msg;
   }
 

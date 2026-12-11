@@ -382,6 +382,13 @@ def api_upload(user):
         return fail(f"Upload at most {uploads.MAX_FILES_PER_UPLOAD} files at a time.")
 
     con = db.get_db()
+    recent = con.execute(
+        "SELECT COUNT(*) FROM audit_log WHERE actor_id = ? AND action IN ('file_upload', 'file_rejected') AND at > ?",
+        (user["id"], (datetime.now() - timedelta(minutes=1)).isoformat(timespec="seconds")),
+    ).fetchone()[0]
+    if recent >= uploads.UPLOADS_PER_MINUTE or too_many("file_upload", uploads.UPLOADS_PER_MINUTE * 2, 1):
+        return fail("Too many uploads. Wait a minute and try again.", 429)
+
     count, used = con.execute(
         "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE user_id = ?", (user["id"],),
     ).fetchone()
@@ -394,28 +401,35 @@ def api_upload(user):
         return fail("Your record has the most files allowed.", 400)
 
     # Check every file (real type from its content, size) before saving any.
-    checked, total = [], 0
+    checked, total, seen = [], 0, set()
     for f in files:
         mime, error = uploads.check(f)
+        if not error:
+            digest = uploads.fingerprint(f)
+            if digest in seen or con.execute(
+                "SELECT 1 FROM files WHERE user_id = ? AND sha256 = ?", (user["id"], digest),
+            ).fetchone():
+                error = f"This file is already in your record: {f.filename}"
         if error:
             audit("file_rejected", user["id"], user["id"], error[:200])
             return fail(error)
+        seen.add(digest)
         total += uploads.file_size(f)
-        checked.append((f, mime))
+        checked.append((f, mime, digest))
     if used + total > uploads.MAX_STORAGE_BYTES:
         return fail("Not enough space left in your record (100MB per patient).", 400)
 
     files_dir = UPLOADS_DIR / user["patient_id"] / "files"
     files_dir.mkdir(parents=True, exist_ok=True)
-    for f, mime in checked:
+    for f, mime, digest in checked:
         original = (f.filename or "")[:200]
         safe = secure_filename(original) or f"file.{uploads.extension(original)}"
         stored_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}__{safe}"
         path = files_dir / stored_name
         f.save(path)
         con.execute(
-            "INSERT INTO files (user_id, original, stored_name, size, mime, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (user["id"], original, stored_name, path.stat().st_size, mime, now_iso()),
+            "INSERT INTO files (user_id, original, stored_name, size, mime, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user["id"], original, stored_name, path.stat().st_size, mime, digest, now_iso()),
         )
     con.commit()
     audit("file_upload", user["id"], user["id"], f"{len(checked)} file(s)")

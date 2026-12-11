@@ -393,8 +393,17 @@ def upload(client, *files, symptoms=None):
     return client.post("/api/record/upload", data=data, content_type="multipart/form-data")
 
 
+def pdf(tag):
+    """A small real PDF whose content (and fingerprint) differs per tag."""
+    return PDF + f"% {tag}\n".encode()
+
+
 def upload_checks(a):
+    import sqlite3
     import uploads
+    sql = sqlite3.connect(Path(os.environ["SPARK_DATA_DIR"]) / "spark.db")
+    per_minute = uploads.UPLOADS_PER_MINUTE
+    uploads.UPLOADS_PER_MINUTE = 1000   # these checks upload fast; the limit itself is tested at the end
     pptx = office_zip("[Content_Types].xml", "ppt/presentation.xml", "ppt/slides/slide1.xml")
     docx = office_zip("[Content_Types].xml", "word/document.xml")
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -411,20 +420,36 @@ def upload_checks(a):
     check("stored type comes from the content, not the browser", types.get("xray.png") == "image/png"
           and types.get("report.docx", "").endswith("wordprocessingml.document"))
     check("one rejected file stops the whole upload",
-          upload(a, ("ok.pdf", PDF), ("bad.pdf", pptx)).status_code == 400
+          upload(a, ("ok.pdf", pdf("ok")), ("bad.pdf", pptx)).status_code == 400
           and all(f["original"] != "ok.pdf" for f in a.get("/api/record").get_json()["record"]["files"]))
-    check("more than 5 files at once rejected", upload(a, *[(f"r{i}.pdf", PDF) for i in range(6)]).status_code == 400)
+    check("more than 5 files at once rejected", upload(a, *[(f"r{i}.pdf", pdf(i)) for i in range(6)]).status_code == 400)
     old = uploads.MAX_STORAGE_BYTES
     uploads.MAX_STORAGE_BYTES = 10
-    check("storage limit per patient", upload(a, ("big.pdf", PDF)).status_code == 400)
+    r = upload(a, ("big.pdf", pdf("big")))
+    check("storage limit per patient", r.status_code == 400 and "space" in r.get_json()["error"])
     uploads.MAX_STORAGE_BYTES = old
     old = uploads.MAX_FILES_PER_DAY
     uploads.MAX_FILES_PER_DAY = 1
-    check("daily file limit per patient", upload(a, ("one.pdf", PDF)).status_code == 429)
+    check("daily file limit per patient", upload(a, ("one.pdf", pdf("one"))).status_code == 429)
     uploads.MAX_FILES_PER_DAY = old
     a.post("/api/record/symptoms", json={"symptoms": "x" * 9000})
     check("symptom notes capped at 5000 characters", len(a.get("/api/record").get_json()["record"]["symptoms"]) == 5000)
     a.post("/api/record/symptoms", json={"symptoms": "alice headache"})
+
+    # The same file twice (the lecture slides uploaded 5 times over)
+    r = upload(a, ("lecture.pdf", PDF))
+    check("same file again (any name) -> rejected", r.status_code == 400 and "already in your record" in r.get_json()["error"])
+    r = upload(a, ("x1.pdf", pdf("twin")), ("x2.pdf", pdf("twin")))
+    check("same file twice in one upload -> rejected", r.status_code == 400 and "already" in r.get_json()["error"])
+    r = upload(a, ("new.pdf", pdf("new")))
+    stored = sql.execute("SELECT sha256 FROM files WHERE original = 'new.pdf'").fetchone()
+    check("new file accepted and fingerprinted", r.status_code == 200 and stored and len(stored[0]) == 64)
+
+    # Upload speed per patient
+    uploads.UPLOADS_PER_MINUTE = per_minute
+    codes = [upload(a, (f"fast{i}.pdf", pdf(f"fast{i}"))).status_code for i in range(per_minute + 1)]
+    check("too many uploads in a minute -> 429", codes[-1] == 429)
+    sql.close()
 
 
 def ask(client, message, **kw):

@@ -4,6 +4,7 @@
 # first bytes ("magic numbers"). Slides or other documents renamed to .pdf
 # or .docx are caught when their inside does not match. Limits per patient
 # stop one account from filling the server's disk or database.
+import hashlib
 import zipfile
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "docx"}
@@ -13,6 +14,7 @@ MAX_FILES_PER_DAY = 30
 MAX_FILES_TOTAL = 300
 MAX_STORAGE_BYTES = 100 * 1024 * 1024   # 100 MB per patient
 MAX_FILE_BYTES = 15 * 1024 * 1024       # one file
+UPLOADS_PER_MINUTE = 3                  # upload requests per patient (and x2 per IP)
 
 # What each extension must really be inside.
 EXPECTED = {
@@ -32,6 +34,17 @@ def file_size(storage) -> int:
     size = stream.tell()
     stream.seek(0)
     return size
+
+
+def fingerprint(storage) -> str:
+    """SHA-256 of the file's content: the same file gives the same value whatever its name."""
+    stream = storage.stream
+    stream.seek(0)
+    h = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        h.update(block)
+    stream.seek(0)
+    return h.hexdigest()
 
 
 def detect_type(storage) -> str | None:
