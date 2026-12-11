@@ -38,7 +38,7 @@
     h: "س", m: "د",
     today: "اليوم", yesterday: "أمس",
     you: "أنت", assistant: "MED SEARCH AI",
-    savedNotes: "تم الحفظ في سجلك.", saving: "جاري الحفظ…",
+    savedNotes: "تم الحفظ في سجلك.", saving: "جاري الحفظ…", unchanged: "محفوظ مسبقاً، لا يوجد تغيير.",
   } : {
     newConv: "New conversation",
     online: "Claude AI · online",
@@ -67,7 +67,7 @@
     h: "h", m: "m",
     today: "Today", yesterday: "Yesterday",
     you: "You", assistant: "MED SEARCH AI",
-    savedNotes: "Saved to your record.", saving: "Saving…",
+    savedNotes: "Saved to your record.", saving: "Saving…", unchanged: "Already saved. Nothing changed.",
   };
 
   // Server errors are English; these are shown in Arabic on the Arabic page.
@@ -76,6 +76,7 @@
     "This conversation is full. Start a new conversation.": "هذه المحادثة امتلأت. ابدأ محادثة جديدة.",
     "You have too many conversations. Delete old ones first.": "لديك محادثات كثيرة. احذف القديمة أولاً.",
     "Too many questions. Wait a minute and try again.": "أسئلة كثيرة خلال دقيقة. انتظر قليلاً ثم حاول.",
+    "You are saving too fast. Wait a moment and try again.": "تحفظ بسرعة كبيرة. انتظر لحظة ثم حاول مرة أخرى.",
   };
 
   function dur(sec) {
@@ -642,14 +643,24 @@
   function markNotes() { el.notesDot.hidden = !el.symptoms.value.trim(); }
   el.notesToggle.addEventListener("click", () => setNotesOpen(el.notes.hidden));
   el.symptoms.addEventListener("input", markNotes);
+  // One save at a time; unchanged notes are not sent; a short pause after each save.
+  let notesSaving = false;
   el.saveNotes.addEventListener("click", async () => {
     const s = el.notesStatus;
+    const text = el.symptoms.value.trim();
+    if (notesSaving) return;
+    if (text === state.savedNotes) { s.className = "status is-ok"; s.textContent = T.unchanged; return; }
+    notesSaving = true;
+    el.saveNotes.disabled = true;
     s.className = "status"; s.textContent = T.saving;
     try {
-      await call("/api/record/symptoms", { symptoms: el.symptoms.value });
+      await call("/api/record/symptoms", { symptoms: text });
+      state.savedNotes = text;
       s.textContent = T.savedNotes; s.classList.add("is-ok");
     } catch (e) {
-      s.textContent = e.message || T.failed; s.classList.add("is-error");
+      s.textContent = (isAR && AR_ERR[e.message]) || e.message || T.failed; s.classList.add("is-error");
+    } finally {
+      setTimeout(() => { notesSaving = false; el.saveNotes.disabled = false; }, 2000);
     }
   });
 
@@ -673,7 +684,11 @@
     el.statusText.textContent = T.loading;
     const [data] = await Promise.all([
       refreshState(),
-      call("/api/record").then((d) => { el.symptoms.value = (d.record && d.record.symptoms) || ""; markNotes(); }).catch(() => {}),
+      call("/api/record").then((d) => {
+        el.symptoms.value = (d.record && d.record.symptoms) || "";
+        state.savedNotes = el.symptoms.value.trim();
+        markNotes();
+      }).catch(() => {}),
     ]);
     const m = location.hash.match(/^#c(\d+)$/);
     if (data && m && data.conversations.some((c) => c.id === Number(m[1]))) openConversation(Number(m[1]));

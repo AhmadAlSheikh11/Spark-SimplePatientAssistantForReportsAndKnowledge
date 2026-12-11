@@ -5,6 +5,7 @@ Run from the repo root:
 Uses a temporary data folder, so it never touches real data.
 """
 import io
+from datetime import datetime, timedelta
 import zipfile
 import threading
 from types import SimpleNamespace
@@ -20,6 +21,9 @@ os.environ["SPARK_AI_PROVIDER"] = "fake"  # never call the real AI (no key, no c
 sys.path.insert(0, str(ROOT / "Health care record"))
 
 from server import app  # noqa: E402
+import server  # noqa: E402
+
+server.SAVE_INTERVAL_SECONDS = 0   # the tests save quickly; save_checks() tests the real pause
 import ai  # noqa: E402
 import assistant  # noqa: E402
 import json  # noqa: E402
@@ -69,6 +73,7 @@ def main():
     check("bad file type rejected", a.post("/api/record/upload", data={"files": (io.BytesIO(b"x"), "evil.exe")}, content_type="multipart/form-data").status_code == 400)
     check("old id-based API gone", anon.get(f"/api/record/{ua['patient_id']}").status_code in (404, 405))
     upload_checks(a)
+    save_checks(a)
     check("old /uploads route gone", anon.get(f"/uploads/{ua['patient_id']}/record.json").status_code == 404)
 
     # AI
@@ -450,6 +455,36 @@ def upload_checks(a):
     codes = [upload(a, (f"fast{i}.pdf", pdf(f"fast{i}"))).status_code for i in range(per_minute + 1)]
     check("too many uploads in a minute -> 429", codes[-1] == 429)
     sql.close()
+
+
+def save_checks(a):
+    """The Save button clicked over and over."""
+    import sqlite3
+    sql = sqlite3.connect(Path(os.environ["SPARK_DATA_DIR"]) / "spark.db")
+    when = lambda: sql.execute(
+        "SELECT r.updated_at FROM records r JOIN users u ON u.id = r.user_id WHERE u.email = 'alice@x.com'").fetchone()[0]
+    a.post("/api/record/symptoms", json={"symptoms": "alice headache v2"})
+    server.SAVE_INTERVAL_SECONDS = 2
+    try:
+        before = when()
+        replies = [a.post("/api/record/symptoms", json={"symptoms": "alice headache v2"}) for _ in range(20)]
+        check("same text saved 20 times: all ok, marked unchanged",
+              all(r.status_code == 200 and r.get_json().get("unchanged") for r in replies))
+        check("unchanged saves write nothing", when() == before)
+        sql.execute("UPDATE records SET updated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = 'alice@x.com')",
+                    (datetime.now().isoformat(timespec="seconds"),))
+        sql.commit()
+        r = a.post("/api/record/symptoms", json={"symptoms": "changed right away"})
+        check("a change right after a save -> 429 wait a moment", r.status_code == 429 and "too fast" in r.get_json()["error"])
+        sql.execute("UPDATE records SET updated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = 'alice@x.com')",
+                    ((datetime.now() - timedelta(seconds=5)).isoformat(timespec="seconds"),))
+        sql.commit()
+        r = a.post("/api/record/symptoms", json={"symptoms": "alice headache"})
+        check("a change after the pause is saved", r.status_code == 200 and not r.get_json().get("unchanged")
+              and r.get_json()["record"]["symptoms"] == "alice headache")
+    finally:
+        server.SAVE_INTERVAL_SECONDS = 0
+        sql.close()
 
 
 def ask(client, message, **kw):

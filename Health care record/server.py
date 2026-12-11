@@ -50,6 +50,7 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_CONTENT_LENGTH = 20 * 1024 * 1024  # 20MB per request (uploads.py has the per-file and per-patient limits)
 MAX_SYMPTOMS_CHARS = 5000
+SAVE_INTERVAL_SECONDS = 2   # one real change to the notes per patient every 2 seconds
 
 MAX_FAILED_LOGINS = 5      # per account, then the account is locked
 LOCK_MINUTES = 10
@@ -368,6 +369,17 @@ def api_get_record(user):
 def api_save_symptoms(user):
     payload = request.get_json(silent=True) or {}
     symptoms = (payload.get("symptoms") or "").strip()[:MAX_SYMPTOMS_CHARS]
+    row = db.get_db().execute(
+        "SELECT symptoms, updated_at FROM records WHERE user_id = ?", (user["id"],),
+    ).fetchone()
+    current = row["symptoms"] if row else ""
+    if symptoms == (current or ""):
+        # Same text as saved: nothing to write (repeated clicks cost nothing).
+        return jsonify({"ok": True, "unchanged": True, "record": record_payload(user)})
+    if row and row["updated_at"]:
+        since = (datetime.now() - datetime.fromisoformat(row["updated_at"])).total_seconds()
+        if 0 <= since < SAVE_INTERVAL_SECONDS:
+            return fail("You are saving too fast. Wait a moment and try again.", 429)
     save_symptoms(user, symptoms)
     return jsonify({"ok": True, "record": record_payload(user)})
 

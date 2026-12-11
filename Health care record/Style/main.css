@@ -1482,3 +1482,6 @@ body.ar .aiplus__title{ font-family:var(--font-ar); letter-spacing:0; }
   .aimsgs{ scroll-behavior:auto; }
 }
 .aisuggest__item:disabled{ opacity:.5; cursor:default; transform:none; box-shadow:none; }
+
+/* buttons locked while an action runs (e.g. Save) */
+.btn:disabled{ opacity:.6; cursor:default; pointer-events:none; }

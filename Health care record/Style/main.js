@@ -11,6 +11,7 @@
       loading: "Loading...",
       saving: "Saving...",
       saved: "Saved.",
+      unchanged: "Already saved. Nothing changed.",
       uploading: "Uploading...",
       failed: "Something went wrong.",
       thinking: "Thinking...",
@@ -20,6 +21,7 @@
       loading: "جاري التحميل...",
       saving: "جاري الحفظ...",
       saved: "تم الحفظ.",
+      unchanged: "محفوظ مسبقاً، لا يوجد تغيير.",
       uploading: "جاري الرفع...",
       failed: "حدث خطأ ما.",
       thinking: "جاري التفكير...",
@@ -79,6 +81,7 @@
     "Wrong email or password.": "البريد الإلكتروني أو كلمة السر غير صحيحة.",
     "No files uploaded.": "لم يتم اختيار أي ملف.",
     "Upload at most 5 files at a time.": "ارفع 5 ملفات كحد أقصى في المرة الواحدة.",
+    "You are saving too fast. Wait a moment and try again.": "تحفظ بسرعة كبيرة. انتظر لحظة ثم حاول مرة أخرى.",
     "Too many uploads. Wait a minute and try again.": "رفعت ملفات كثيرة بسرعة. انتظر دقيقة ثم حاول مرة أخرى.",
     "You uploaded the most files allowed today. Try again tomorrow.": "وصلت للحد الأقصى من الملفات اليوم. حاول غداً.",
     "Your record has the most files allowed.": "سجلك وصل للحد الأقصى من الملفات.",
@@ -293,6 +296,7 @@
         const rec = data.record || {};
         patientIdEl.textContent = rec.patient_id || "—";
         if (symptomsEl) symptomsEl.value = rec.symptoms || "";
+        lastSaved = (rec.symptoms || "").trim();
         renderFiles(rec.files || []);
         renderNotes(document.getElementById("myNotes"), rec.notes);
         setStatus("");
@@ -301,13 +305,24 @@
       }
     }
 
+    // One save at a time; unchanged text is not sent; a short pause after each save.
+    let lastSaved = null;
+    let saving = false;
     async function saveSymptoms() {
+      const text = (symptomsEl ? symptomsEl.value : "").trim();
+      if (saving) return;
+      if (text === lastSaved) { setStatus(t.unchanged, "ok"); return; }
+      saving = true;
+      if (saveBtn) saveBtn.disabled = true;
       try {
         setStatus(t.saving);
-        await api("/api/record/symptoms", { symptoms: (symptomsEl ? symptomsEl.value : "") });
+        await api("/api/record/symptoms", { symptoms: text });
+        lastSaved = text;
         setStatus(t.saved, "ok");
       } catch (e) {
         setStatus(String(e.message || e), "error");
+      } finally {
+        setTimeout(() => { saving = false; if (saveBtn) saveBtn.disabled = false; }, 2000);
       }
     }
 
