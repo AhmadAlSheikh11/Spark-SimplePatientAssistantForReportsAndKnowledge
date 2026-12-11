@@ -1295,6 +1295,20 @@ body.ar .aichat__title{ font-family:var(--font-ar); }
 .ainotes .textarea{ resize:vertical; min-height:70px; font-size:14.5px; }
 .ainotes__row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; }
 .ainotes__row .status{ margin:0; }
+.aiconsent{ display:flex; align-items:center; gap:10px; margin-top:12px; padding-top:10px; border-top:1px dashed var(--border); cursor:pointer; }
+.aiconsent input{ position:absolute; opacity:0; width:1px; height:1px; }
+.aiconsent__track{ flex:none; position:relative; width:38px; height:22px; border-radius:999px; background:#D0D5DD; transition:background .2s; }
+.aiconsent__track::after{ content:""; position:absolute; top:3px; inset-inline-start:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(16,24,40,.25); transition:transform .2s; }
+.aiconsent input:checked + .aiconsent__track{ background:#2E6BFF; }
+.aiconsent input:checked + .aiconsent__track::after{ transform:translateX(16px); }
+[dir="rtl"] .aiconsent input:checked + .aiconsent__track::after{ transform:translateX(-16px); }
+.aiconsent input:focus-visible + .aiconsent__track{ outline:2px solid #2E6BFF; outline-offset:2px; }
+.aiconsent input:disabled + .aiconsent__track{ opacity:.5; }
+.aiconsent:has(input:disabled){ cursor:default; }
+.aiconsent__text{ font-size:13.5px; font-weight:700; line-height:1.35; }
+.aiconsent__text small{ display:block; font-weight:500; color:#667085; font-size:12px; }
+.aiconsent__note{ margin:6px 0 0; padding-inline-start:48px; }
+.aiconsent__note.is-error{ color:#B42318; }
 
 /* ---------- Messages ---------- */
 .aimsgs{ flex:1; min-height:0; overflow-y:auto; padding:22px 18px 10px; scrollbar-width:thin; overscroll-behavior:contain; }

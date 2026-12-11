@@ -14,6 +14,10 @@
     newConv: "محادثة جديدة",
     online: "Claude AI · متصل",
     onlineTest: "Gemini · وضع تجريبي",
+    consentNote: "بدون اسمك أو بريدك أو رقم حسابك. يمكنك الإلغاء في أي وقت.",
+    consentOn: "المساعد يقرأ أعراضك المحفوظة وآخر ملاحظات أطبائك، بدون اسمك أو أي معلومة تعرّف بك.",
+    consentTest: "غير متاح في الوضع التجريبي: سجلك لا يُرسل لمزوّد مجاني.",
+    consentFailed: "تعذّر حفظ الاختيار. حاول مرة أخرى.",
     testNote: "وضع تجريبي: لا تكتب اسمك أو أي معلومات شخصية. ملاحظات سجلّك لا تُرسل في هذا الوضع.",
     basic: "الوضع الأساسي · الذكاء الاصطناعي غير متاح الآن",
     loading: "جاري التحميل…",
@@ -43,6 +47,10 @@
     newConv: "New conversation",
     online: "Claude AI · online",
     onlineTest: "Gemini · test mode",
+    consentNote: "Never your name, email or account number. You can turn this off at any time.",
+    consentOn: "The assistant reads your saved symptoms and your doctors' latest notes, never your name or anything that identifies you.",
+    consentTest: "Not available in test mode: your record is never sent to a free provider.",
+    consentFailed: "Could not save your choice. Try again.",
     testNote: "Test mode: do not type your name or any personal details. Your record notes are not sent in this mode.",
     basic: "Basic mode · AI is not available right now",
     loading: "Loading…",
@@ -89,7 +97,7 @@
     side: $("aiSide"), scrim: $("aiScrim"), openSide: $("aiSideOpen"), closeSide: $("aiSideClose"),
     newBtn: $("aiNew"), list: $("aiConvList"), listEmpty: $("aiConvEmpty"),
     plan: $("aiPlan"), bar: $("aiQuotaBar"), fill: $("aiQuotaFill"), meta: $("aiQuotaMeta"), quota: $("aiQuota"),
-    upBtn: $("aiUpgradeBtn"), title: $("aiTitle"), status: $("aiStatus"), statusText: $("aiStatusText"), testNote: $("aiTestNote"),
+    upBtn: $("aiUpgradeBtn"), title: $("aiTitle"), status: $("aiStatus"), statusText: $("aiStatusText"), testNote: $("aiTestNote"), consent: $("aiConsent"), consentNote: $("aiConsentNote"),
     notesToggle: $("aiNotesToggle"), notes: $("aiNotes"), notesDot: $("aiNotesDot"), symptoms: $("symptoms"),
     saveNotes: $("saveSymptoms"), notesStatus: $("status"),
     msgs: $("aiMsgs"), welcome: $("aiWelcome"), thread: $("aiThread"), jump: $("aiJump"),
@@ -664,6 +672,31 @@
     }
   });
 
+  // ---------------- Record consent (step 4) ----------------
+  function renderConsent(on, available) {
+    if (!el.consent) return;
+    el.consent.checked = on && available;
+    el.consent.disabled = !available;
+    el.consent.setAttribute("aria-checked", String(el.consent.checked));
+    el.consentNote.classList.remove("is-error");
+    el.consentNote.textContent = !available ? T.consentTest : on ? T.consentOn : T.consentNote;
+  }
+
+  if (el.consent) {
+    el.consent.addEventListener("change", async () => {
+      const want = el.consent.checked;
+      el.consent.disabled = true;
+      try {
+        const data = await call("/api/ai/consent", { consent: want });
+        renderConsent(data.record_consent, data.record_available);
+      } catch (_) {
+        renderConsent(!want, true);
+        el.consentNote.textContent = T.consentFailed;
+        el.consentNote.classList.add("is-error");
+      }
+    });
+  }
+
   // ---------------- Start ----------------
   async function refreshState() {
     try {
@@ -671,6 +704,7 @@
       state.convs = data.conversations;
       state.maxChars = data.limits.message;
       state.testMode = !!data.test_mode;
+      renderConsent(!!data.record_consent, data.record_available !== false);
       el.input.maxLength = state.maxChars;
       renderService(data.service);
       renderQuota(data.quota);
