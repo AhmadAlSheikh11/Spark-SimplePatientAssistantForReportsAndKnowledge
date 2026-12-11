@@ -5,6 +5,8 @@ Run from the repo root:
 Uses a temporary data folder, so it never touches real data.
 """
 import io
+import threading
+from types import SimpleNamespace
 import os
 import sys
 import tempfile
@@ -13,9 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 os.environ["SPARK_DATA_DIR"] = tempfile.mkdtemp(prefix="spark-test-")
 os.environ.setdefault("FLASK_SECRET_KEY", "test-secret")
+os.environ["SPARK_AI_PROVIDER"] = "fake"  # never call the real AI (no key, no cost)
 sys.path.insert(0, str(ROOT / "Health care record"))
 
 from server import app  # noqa: E402
+import ai  # noqa: E402
 
 results = []
 
@@ -63,9 +67,7 @@ def main():
     check("old /uploads route gone", anon.get(f"/uploads/{ua['patient_id']}/record.json").status_code == 404)
 
     # AI
-    check("AI answers when signed in", "Initial guidance" in a.post("/api/ask", json={"message": "headache"}).get_json()["answer"])
-    check("AI answers in Arabic when asked", "إرشاد أولي" in a.post("/api/ask", json={"message": "صداع", "lang": "ar"}).get_json()["answer"])
-    check("AI needs login", anon.post("/api/ask", json={"message": "hi"}).status_code == 401)
+    ai_checks(a, anon)
 
     # Login, logout, lockout
     a.post("/api/auth/logout")
@@ -367,6 +369,60 @@ def main():
     passed = sum(ok for ok, _ in results)
     print(f"{passed} / {len(results)} passed")
     return 0 if passed == len(results) else 1
+
+
+def ai_checks(a, anon):
+    fake = ai.provider
+    r = a.post("/api/ask", json={"message": "headache"}).get_json()
+    check("AI answers when signed in", r["source"] == "ai" and r["answer"].startswith("[fake AI]"))
+    check("AI needs login", anon.post("/api/ask", json={"message": "hi"}).status_code == 401)
+    check("AI rejects an empty message", a.post("/api/ask", json={"message": "  "}).status_code == 400)
+    check("healthz reports AI on", app.test_client().get("/healthz").get_json()["ai"] == "on")
+
+    # Provider failures fall back to the rule-based answer; the site keeps working
+    fake.fail_with = "error"
+    r = a.post("/api/ask", json={"message": "headache"}).get_json()
+    check("provider error -> English fallback", r["source"] == "fallback" and "Initial guidance" in r["answer"])
+    r = a.post("/api/ask", json={"message": "صداع", "lang": "ar"}).get_json()
+    check("provider error -> Arabic fallback", r["source"] == "fallback" and "إرشاد أولي" in r["answer"])
+    fake.fail_with = None
+
+    # Off switch
+    ai.enabled = False
+    r = a.post("/api/ask", json={"message": "headache"}).get_json()
+    check("AI switched off -> fallback, no provider call", r["source"] == "fallback")
+    check("healthz reports AI off", app.test_client().get("/healthz").get_json()["ai"] == "off")
+    ai.enabled = True
+
+    # Concurrency cap: when every slot is taken, answer at once instead of queueing
+    old_slots = ai._slots
+    ai._slots = threading.BoundedSemaphore(1)
+    ai._slots.acquire()
+    calls = len(fake.calls)
+    r = a.post("/api/ask", json={"message": "headache"}).get_json()
+    check("all AI slots busy -> fallback without calling the provider", r["source"] == "fallback" and len(fake.calls) == calls)
+    ai._slots.release()
+    ai._slots = old_slots
+
+    # Real provider, with a stand-in client (no network): reads text, skips thinking, handles refusal
+    real = ai.AnthropicProvider("test-key")
+    check("no key -> provider not configured", not ai.AnthropicProvider("").configured())
+    def fake_client(stop_reason, blocks):
+        resp = SimpleNamespace(stop_reason=stop_reason, content=blocks, model="claude-haiku-5-5",
+                               usage=SimpleNamespace(input_tokens=1000, output_tokens=400))
+        return SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: resp))
+    real._client = fake_client("end_turn", [SimpleNamespace(type="thinking", thinking=""),
+                                            SimpleNamespace(type="text", text=" Drink water. ")])
+    reply = real.ask("sys", [{"role": "user", "content": "q"}])
+    check("real provider returns only the text", reply.text == "Drink water.")
+    check("cost is computed from tokens", abs(reply.cost_usd() - (1000 * 0.10 + 400 * 0.50) / 1e6) < 1e-12)
+    real._client = fake_client("refusal", [])
+    try:
+        real.ask("sys", [{"role": "user", "content": "q"}])
+        refused = False
+    except ai.AIUnavailable as e:
+        refused = e.reason == "refused"
+    check("refusal -> AIUnavailable(refused)", refused)
 
 
 if __name__ == "__main__":

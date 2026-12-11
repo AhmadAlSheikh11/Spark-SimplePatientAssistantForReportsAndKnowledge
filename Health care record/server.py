@@ -6,7 +6,7 @@
 #   SPARK_DATA_DIR        where the database and uploads live (default: ../data)
 #   SPARK_SECURE_COOKIES  "1" to send the session cookie over HTTPS only (also turns on HSTS)
 #   SPARK_TRUST_PROXY     "1" when running behind Nginx, to read the real client IP
-#   OPENAI_API_KEY        optional, enables real AI answers
+#   ANTHROPIC_API_KEY     optional, enables real AI answers (see ai.py for the other SPARK_AI_* settings)
 
 import os
 from datetime import datetime, timedelta
@@ -26,6 +26,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
+import ai
 import db
 from core import (
     DUMMY_HASH, EMAIL_RE, api_user, audit, current_user, fail, generate_account_id,
@@ -75,17 +76,6 @@ import care  # noqa: E402
 app.register_blueprint(care.bp)
 import institutions  # noqa: E402
 app.register_blueprint(institutions.bp)
-
-
-# ---------------- Optional OpenAI ----------------
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
-oa_client = None
-try:
-    if OPENAI_API_KEY:
-        from openai import OpenAI
-        oa_client = OpenAI(api_key=OPENAI_API_KEY)
-except Exception:
-    oa_client = None
 
 
 # ---------------- Helpers ----------------
@@ -498,9 +488,6 @@ def api_ask(user):
     if not message:
         return fail("Empty message.")
 
-    if oa_client is None:
-        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang)})
-
     system_instructions = (
         "You are a medical information assistant for a student demo app. "
         "Do NOT provide a definitive diagnosis. Provide general information, likely possibilities, "
@@ -512,18 +499,12 @@ def api_ask(user):
     user_prompt = f"User question:\n{message}\n\nUser context/symptoms:\n{symptoms}\n"
 
     try:
-        resp = oa_client.responses.create(
-            model="gpt-4.1-mini",
-            input=[
-                {"role": "system", "content": system_instructions},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
-        answer = getattr(resp, "output_text", None) or "No answer."
-        return jsonify({"ok": True, "answer": answer})
-    except Exception:
-        app.logger.exception("AI request failed")
-        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang)})
+        reply = ai.ask(system_instructions, [{"role": "user", "content": user_prompt}])
+    except ai.AIUnavailable as e:
+        if e.reason != "disabled":
+            app.logger.warning("AI unavailable (%s); sending the fallback answer", e.reason)
+        return jsonify({"ok": True, "answer": fallback_answer(message, symptoms, lang), "source": "fallback"})
+    return jsonify({"ok": True, "answer": reply.text, "source": "ai"})
 
 
 # ---------------- Health check (used by deploy.sh and monitoring) ----------------
@@ -535,7 +516,8 @@ def healthz():
     except Exception:
         app.logger.exception("Health check failed")
         return jsonify({"ok": False, "db": "error"}), 503
-    return jsonify({"ok": True, "db": "ok", "schema": version})
+    # "ai" is the local setting only; the provider is not called on every check.
+    return jsonify({"ok": True, "db": "ok", "schema": version, "ai": ai.status()})
 
 
 # ---------------- Errors ----------------
